@@ -6,7 +6,7 @@
 </p>
 
 <div align="center">
-<h2>GeoCR: Learning a Generalist Cloud Removal Prior from Heterogeneous Observations</h2>
+<h2>[ICLR 2027] GeoCR: Learning a Generalist Cloud Removal Prior from Heterogeneous Observations</h2>
 <div>
     <a href='https://jeonghyeokdo.github.io/' target='_blank'>Jeonghyeok Do</a>&nbsp;&nbsp;&nbsp;&nbsp;
     <a href='https://www.viclab.kaist.ac.kr/' target='_blank'>Munchurl Kim</a><sup>†</sup>
@@ -22,6 +22,7 @@
         <a href="https://kaist-viclab.github.io/GeoCR_site/" target='_blank'>
         <img alt="Project Page" src="https://img.shields.io/badge/🏠-Project%20Page-blue">
         </a>
+        <img alt="ICLR 2027" src="https://img.shields.io/badge/2027-ICLR-brightgreen">
         <!-- ARXIV_BADGE_START --><a href="https://arxiv.org/abs/2609.32510" target="_blank"><img src="https://img.shields.io/badge/arXiv-2609.32510-b31b1b.svg" alt="arXiv"></a><!-- ARXIV_BADGE_END -->
         <a href="https://huggingface.co/JeonghyeokDo/GeoCR" target="_blank"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-GeoCR-yellow"></a>
         <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/KAIST-VICLab/GeoCR">
@@ -38,6 +39,7 @@
 </div>
 
 ## 📧 News
+- **Dec 2026:** GeoCR accepted to ICLR 2027. :tada:
 - **Oct 2026:** Code, pretrained weights, LoRA adapters and the retrained comparison methods are released.
 - **Sep 2026:** This repository is created.
 
@@ -243,11 +245,11 @@ GeoCR/
 ## 📑 Citation
 If you find GeoCR useful, please consider citing:
 ```BibTeX
-@article{do2026geocr,
+@inproceedings{do2027geocr,
   title={GeoCR: Learning a Generalist Cloud Removal Prior from Heterogeneous Observations},
   author={Do, Jeonghyeok and Kim, Munchurl},
-  journal={arXiv preprint arXiv:2609.32510},
-  year={2026}
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2027}
 }
 ```
 ## 📜 License
