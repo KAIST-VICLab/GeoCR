@@ -22,8 +22,9 @@
         <a href="https://kaist-viclab.github.io/GeoCR_site/" target='_blank'>
         <img alt="Project Page" src="https://img.shields.io/badge/🏠-Project%20Page-blue">
         </a>
-        <img alt="ICLR 2027" src="https://img.shields.io/badge/2027-ICLR-brightgreen">
+        <a href="https://openreview.net/forum?id=ezxqO1qsZD" target="_blank"><img alt="ICLR 2027" src="https://img.shields.io/badge/2027-ICLR-brightgreen"></a>
         <!-- ARXIV_BADGE_START --><a href="https://arxiv.org/abs/2609.32510" target="_blank"><img src="https://img.shields.io/badge/arXiv-2609.32510-b31b1b.svg" alt="arXiv"></a><!-- ARXIV_BADGE_END -->
+        <a href="https://youtu.be/uvwfetfSmKY" target="_blank"><img alt="Presentation" src="https://img.shields.io/badge/Presentation-%23FF0000.svg?logo=YouTube&logoColor=white"></a>
         <a href="https://huggingface.co/JeonghyeokDo/GeoCR" target="_blank"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-GeoCR-yellow"></a>
         <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/KAIST-VICLab/GeoCR">
     </h4>
