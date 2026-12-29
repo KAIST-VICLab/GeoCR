@@ -17,7 +17,7 @@ export CR_EXPORTS=${CR_EXPORTS:-$(dirname "$CR_DATASETS")/CR_exports}
 export GEOCR_ROOT=${GEOCR_ROOT:-$(cd "$KIT/../.." && pwd)}
 export GEOCR_BASELINES=${GEOCR_BASELINES:-$GEOCR_ROOT/baselines/common}
 PY=${PY:-python}; GPU=${GPU:-0}; SEED=${SEED:-0}
-CKPT=${CKPT:-$(ls -td "$OUT"/runs/$C/train_${C}_seed${SEED}_*/checkpoint/final_Network.pth 2>/dev/null | head -1)}
+CKPT=${CKPT:-$(ls -td "$OUT"/runs/$C/train_${C}_seed${SEED}_*/checkpoint/final_Network.pth 2>/dev/null | head -1 || true)}
 CKPT=$(realpath -m "${CKPT:?set CKPT to final_Network.pth}")
 render() { "$PY" -c 'import os,re,sys; t=open(sys.argv[1]).read(); open(sys.argv[2],"w").write(re.sub(r"\$\{([A-Z0-9_]+)\}",lambda m:os.environ.get(m.group(1),m.group(0)),t))' "$1" "$2"; }
 

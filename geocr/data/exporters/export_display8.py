@@ -6,7 +6,7 @@ Writes ``<out>/<corpus>/<split>/{cloudy,clear}/<sid_flat>`` (8-bit RGB PNG), sin
 ``{cloudy,clear}_nir/`` for CUHK-CR1, ``list.txt`` and ``manifest.json``. 512 px tiles are
 resized here once with ``benchmarks._resize_u8`` (PIL bicubic), so the comparison methods read
 the same pixels as the GeoCR provider. ``--aliases`` adds ``haze``/``gt``/``label`` directory
-links for methods that expect those names. ``--split all`` = ``trainval,test``.
+links for methods that expect those names. ``--split all`` = ``trainval,val,test``.
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, help="export root ($CR_EXPORTS)")
     ap.add_argument("--corpus", default="all", help="all or a comma list of " + ", ".join(CORPORA))
-    ap.add_argument("--split", default="all", help="all (= trainval,test) or a comma list")
+    ap.add_argument("--split", default="all", help="all (= trainval,val,test) or a comma list")
     ap.add_argument("--root", default=None, help="dataset root (one corpus only)")
     ap.add_argument("--splits-dir", default="splits")
     ap.add_argument("--aliases", action="store_true", help="add haze/gt/label directory links")
@@ -83,7 +83,7 @@ def main() -> None:
 
     corpora = list(CORPORA) if args.corpus == "all" else args.corpus.split(",")
     corpora = [CORPUS_ALIASES.get(c, c) for c in corpora]
-    splits = ["trainval", "test"] if args.split == "all" else args.split.split(",")
+    splits = ["trainval", "val", "test"] if args.split == "all" else args.split.split(",")
     unknown = [c for c in corpora if c not in CORPORA]
     if unknown:
         raise SystemExit(f"unknown corpus {unknown}; have {list(CORPORA)}")

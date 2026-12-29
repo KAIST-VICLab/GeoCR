@@ -17,7 +17,7 @@ export CR_EXPORTS=${CR_EXPORTS:-$(dirname "$CR_DATASETS")/CR_exports}
 export GEOCR_ROOT=${GEOCR_ROOT:-$(cd "$KIT/../.." && pwd)}
 export GEOCR_BASELINES=${GEOCR_BASELINES:-$GEOCR_ROOT/baselines/common}
 PY=${PY:-python}; GPU=${GPU:-0}; SEED=${SEED:-0}
-CKPT=${CKPT:-$(ls -td "$OUT"/runs/*_emrdm_${C}_seed${SEED}/checkpoints/last.ckpt 2>/dev/null | head -1)}
+CKPT=${CKPT:-$(ls -td "$OUT"/runs/*_emrdm_${C}_seed${SEED}/checkpoints/last.ckpt 2>/dev/null | head -1 || true)}
 CKPT=$(realpath -m "${CKPT:?set CKPT to last.ckpt}")
 case $C in
   tcloud|cuhk_cr1|cuhk_cr2) SAMPLER=(--sampler ResidualEulerEDMSampler --nfe 4) ;;
