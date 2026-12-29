@@ -35,7 +35,8 @@ cp -r splits/*/ "$CR_DATASETS"/
 
 Pretraining reads each dataset's `train.txt`. The RGB-only versions of SEN12MS-CR, Sen2_MTC_New and
 WHUS2-CRv use the lists of their source dataset. CUHK-CR1 is evaluated on `test.txt` minus
-`test_exclude.txt` (98 images); every other test set is evaluated in full.
+`test_exclude.txt` (98 images), the other evaluated datasets on the test lists above;
+[DATA.md](../DATA.md#evaluation-settings) gives the images used by each metric.
 
 A SEN12MS-CR-TS id such as `ROIs1158__106__p0__t1__in0-2-3__s0` names the region of interest, the
 patch, and the acquisitions (0–29) of the clear target (`t`), the cloudy inputs (`in`) and the SAR

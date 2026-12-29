@@ -281,15 +281,15 @@ All lists and their checksums are described in [`splits/README.md`](splits/READM
 
 ## Pretraining mixture
 
-Table 19 of the paper. Bands describe optical targets; K is the number of cloudy observations. Mix
-denotes the source sampling probability.
+Bands describe optical targets; K is the number of cloudy observations. Mix denotes the source
+sampling probability.
 
 | Source | Optical representation | SAR | K | Mix (%) | Training targets |
 |---|---|---|---|---:|---:|
 | AllClear | 13 bands, L1C TOA | VV/VH | 1–3 | 53.14 | 662,022 |
 | SEN12MS-CR | 13 bands, L1C TOA | VV/VH | 1 | 32.93 | 107,143 |
 | WHUS2-CRv | 13 bands, BOA; B10 TOA | – | 1 | 8.81 | 18,816 |
-| Sen2_MTC_Old | RGB; NIR in cloudy inputs only | – | 3 | 2.00 | 88,874 |
+| Sen2_MTC_Old | RGB; NIR in cloudy inputs only | – | 1, 3 | 2.00 | 88,874 |
 | Sen2_MTC_New | RGB+B8, BOA | – | 3 | 1.10 | 2,380 |
 | T-CLOUD | RGB, 8-bit | – | 1 | 1.10 | 2,234 |
 | RICE2 | RGB, 8-bit | – | 1 | 0.27 | 553 |
@@ -300,19 +300,28 @@ denotes the source sampling probability.
 
 ## Evaluation settings
 
-Table 20 of the paper. N<sub>test</sub> is the size of each evaluated test split; CUHK-CR1 counts
-reflect the duplicate exclusions above.
+N<sub>test</sub> is the size of each evaluated test split; CUHK-CR1 counts reflect the duplicate
+exclusions above. Full-band WHUS2-CRv is evaluated at 384 × 384 pixels and every other setting at
+256 × 256, to which the CUHK-CR (512 × 512) and RGB-only WHUS2-CRv (384 × 384) images are resized
+with bicubic interpolation.
 
-| Setting | PSNR/SSIM bands | N<sub>test</sub> |
-|---|---|---:|
-| SEN12MS-CR | 13 bands | 7,899 |
-| Sen2_MTC_New | RGB+B8 | 687 |
-| WHUS2-CRv | 13 bands | 3,746 |
-| T-CLOUD | RGB | 588 |
-| CUHK-CR1 | RGB+NIR | 98 |
-| CUHK-CR2 | RGB | 111 |
-| SEN12MS-CR, RGB-only | RGB | 7,899 |
-| Sen2_MTC_New, RGB-only | RGB | 687 |
-| WHUS2-CRv, RGB-only | RGB | 3,746 |
+| Setting | GeoCR input | PSNR/SSIM bands | N<sub>test</sub> |
+|---|---|---|---:|
+| SEN12MS-CR | 13 bands, SAR | 13 bands | 7,899 |
+| Sen2_MTC_New | RGB+NIR, K = 3 | RGB | 687 |
+| WHUS2-CRv | 13 bands | 13 bands | 3,746 |
+| T-CLOUD | RGB | RGB | 588 |
+| CUHK-CR1 | RGB+NIR | RGB+NIR | 98 |
+| CUHK-CR2 | RGB+NIR | RGB | 111 |
+| SEN12MS-CR, RGB-only | RGB | RGB | 7,899 |
+| Sen2_MTC_New, RGB-only | RGB, K = 1 | RGB | 687 |
+| WHUS2-CRv, RGB-only | RGB | RGB | 3,746 |
+
+FID, KID, DISTS, LPIPS and DINO similarity are computed on RGB views of every third SEN12MS-CR image
+(2,633), every second WHUS2-CRv image (1,873) and all images of the other test splits, in the full-band
+and the RGB-only settings alike. The RGB view of a 13-band image is clip(2ρ, 0, 1).
+
+On full-band Sen2_MTC_New, every metric is computed after the stretch of the DiffCR and EMRDM evaluation
+code: digital numbers are clipped to [0, 2000] and each image is min-max scaled to [0, 1].
 
 On SEN12MS-CR-TS (Section 4.4), PSNR, SSIM and SAM use all 13 bands, and LPIPS and DISTS use RGB views.

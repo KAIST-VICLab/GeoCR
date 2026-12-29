@@ -3,8 +3,10 @@
 Time convention: t = 0 noise, t = 1 data, and the model predicts ``u* = z1 - eps``. The Klein
 checkpoint uses the opposite convention, so ``time_in`` receives ``1 - t`` and the output is negated.
 ``img_in`` projects the noisy target ``[z_rgb | z_non]``; cloudy optical observations use the same
-tensor (``cond_cloud``) and SAR its own ``cond_sar`` on the ``z_rgb`` slot. Padded slots and
-unconditional samples are replaced by a learned null token.
+tensor (``cond_cloud``) and SAR its own ``cond_sar`` on the ``z_rgb`` slot. In the double-stream blocks
+the target and the cloudy optical tokens share one parameter set and the SAR tokens have their own; the
+single-stream blocks process all tokens with shared parameters. Padded slots and unconditional samples
+are replaced by a learned null token.
 
 With acquisition-time conditioning (``add_acquisition_time``) the tokens of cloudy observation j are
 modulated by ``time_in(1 - t) + dt_in(dt_j)``, where ``dt_j`` is its signed offset in days from the

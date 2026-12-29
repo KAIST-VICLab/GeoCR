@@ -57,7 +57,7 @@ Cloud removal methods are typically specialized to individual datasets and input
 <p align="center"><em><b>Qualitative comparison on cloud-removal benchmarks.</b> (a) Input cloudy, (b) UnCRtainTS, (c) EMRDM, (d) GACR, (e) GeoCR without fine-tuning, (f) GeoCR with LoRA adaptation, and (g) ground-truth cloud-free image.</em></p>
 
 ### Cross-Dataset Comparison
-GeoCR achieves the best FID and DISTS on full-band Sen2_MTC_New and SEN12MS-CR and RGB-only CUHK-CR2.
+GeoCR achieves the best FID and DISTS on full-band Sen2_MTC_New and SEN12MS-CR and on CUHK-CR2.
 
 <div align="center">
     <img src="assets/radar.png" alt="FID and DISTS of cloud removal methods on five benchmarks" width="56%">
@@ -165,7 +165,7 @@ python -m geocr.infer --dataset sen12ms-cr --weights weights --lora sen12ms-cr -
 `--dataset` is one of `sen12ms-cr`, `sen2-mtc-new`, `whus2-crv`, `t-cloud`, `cuhk-cr1`, `cuhk-cr2`,
 `sen12ms-cr-rgb`, `sen2-mtc-new-rgb`, `whus2-crv-rgb`, `sen12ms-cr-ts`. Without `--weights`, the files are
 downloaded from the Hub. `--lora` also accepts a checkpoint written by `geocr.train`. The output directory receives
-one `preds/<id>.npy` per test image (a CHW array in the dataset's value range) and a `manifest.json`.
+one `preds/<id>.npy` per test image (a CHW array in [0, 1]: reflectance, or 8-bit values / 255) and a `manifest.json`.
 
 Inference integrates the learned flow from Gaussian noise with four Euler steps on a uniform time grid, without
 classifier-free guidance, with a fixed per-sample noise seed. For T-CLOUD, whose pretraining data are RGB-only, the
@@ -181,11 +181,12 @@ python -m geocr.eval --dataset sen12ms-cr --pred outputs/sen12ms-cr/wo-ft \
 python -m geocr.eval --dataset sen12ms-cr --pred outputs/sen12ms-cr/wo-ft --metrics fid,dists,kid,lpips,ssim,psnr
 ```
 
-The evaluator follows Appendix I of the paper. FID, KID, DISTS, LPIPS and DINO similarity are computed on RGB
-views; PSNR and SSIM use the bands of [Table 20](DATA.md#evaluation-settings), and CUHK-CR1 excludes the
-duplicate images listed in [`splits/`](splits/). DINO similarity uses the frozen DINOv3-SAT ViT-L/16: request the
-weights from [Meta](https://github.com/facebookresearch/dinov3) (DINOv3 License) and pass a clone of the DINOv3
-repository with `--dino-repo`. The same command scores the predictions of the comparison methods.
+The metrics are described in Appendix I of the paper. PSNR and SSIM use the bands listed in
+[DATA.md](DATA.md#evaluation-settings). FID, KID, DISTS, LPIPS and DINO similarity are computed on RGB views of all
+test images, except that SEN12MS-CR uses every third and WHUS2-CRv every second image. CUHK-CR1 excludes the duplicate
+images listed in [`splits/`](splits/). DINO similarity uses the frozen DINOv3-SAT ViT-L/16: request the weights from
+[Meta](https://github.com/facebookresearch/dinov3) (DINOv3 License) and pass a clone of the DINOv3 repository with
+`--dino-repo`. The same command scores the predictions of the comparison methods.
 
 ## 🏋️ Training
 
@@ -207,6 +208,10 @@ hf download black-forest-labs/FLUX.2-klein-base-4B flux-2-klein-base-4b.safetens
 torchrun --nproc_per_node=4 -m geocr.train configs/pretrain.yaml model.stems_path=runs/stems/stems.safetensors
 ```
 
+The flow time is drawn from a logit-normal distribution with shift 1.36. All conditions of a sample are replaced by a
+learned null token with probability 0.1, SAR is dropped with probability 0.3, and 5% of the AllClear batches use
+SAR-only conditions.
+
 **LoRA.** Adapters start from the released Stage 2 checkpoint (`weights/transformer`); one config per dataset is
 in [`configs/lora/`](configs/lora/):
 
@@ -215,6 +220,10 @@ python -m geocr.train configs/lora/sen12ms-cr.yaml
 python -m geocr.infer --dataset sen12ms-cr --weights weights --lora runs/lora/sen12ms-cr/ckpt_final.pt \
   --out outputs/sen12ms-cr/my-lora
 ```
+
+The adapters use the same flow-time distribution. They are trained for 10,000 steps on CUHK-CR1 and CUHK-CR2, 20,000
+on T-CLOUD and Sen2_MTC_New, and 50,000 on SEN12MS-CR and WHUS2-CRv, with batch size 32 and 256 × 256 images;
+full-band WHUS2-CRv uses batch size 16 and 384 × 384 images.
 
 Any config value can be overridden on the command line with a dotted key, for example
 `train.output_dir=runs/lora/my-run`.

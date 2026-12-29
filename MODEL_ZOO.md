@@ -2,11 +2,11 @@
 
 Results with the weights that correspond to each row; table numbers refer to the paper (arXiv:2609.32510). Unless noted otherwise, the weights are in the Hugging Face repository [JeonghyeokDo/GeoCR](https://huggingface.co/JeonghyeokDo/GeoCR): GeoCR under `transformer/` and `lora/`, the retrained comparison methods under `baselines/<dataset>/<method>/`, one checkpoint each. The code that trains and runs each comparison method is in [`baselines/`](baselines/).
 
-FID, DISTS, KID, DINO similarity and LPIPS are computed on RGB views; PSNR and SSIM use the bands listed for each setting ([DATA.md](DATA.md#evaluation-settings)). Lower is better for FID, DISTS, KID and LPIPS; higher is better for DINO similarity, SSIM and PSNR.
+FID, DISTS, KID, DINO similarity and LPIPS are computed on RGB views; PSNR and SSIM use the bands listed for each setting. GeoCR inputs, bands and image counts are in [DATA.md](DATA.md#evaluation-settings). Lower is better for FID, DISTS, KID and LPIPS; higher is better for DINO similarity, SSIM and PSNR.
 
 ## CUHK-CR2
 
-Table 2 · `--dataset cuhk-cr2` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 111
+Table 2 · `--dataset cuhk-cr2` · GeoCR input: RGB+NIR · PSNR/SSIM bands: RGB · N<sub>test</sub> = 111
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
@@ -25,7 +25,7 @@ Table 2 · `--dataset cuhk-cr2` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 11
 
 ## Sen2_MTC_New, full-band (RGB + NIR)
 
-Table 3a · `--dataset sen2-mtc-new` · PSNR/SSIM bands: RGB+B8 · N<sub>test</sub> = 687
+Table 3a · `--dataset sen2-mtc-new` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 687
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
