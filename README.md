@@ -62,7 +62,7 @@ GeoCR achieves the best FID and DISTS on full-band Sen2_MTC_New and SEN12MS-CR a
 <div align="center">
     <img src="assets/radar.png" alt="FID and DISTS of cloud removal methods on five benchmarks" width="56%">
 </div>
-<p align="center"><em>FID and DISTS on the five primary benchmarks, normalized for each dataset–metric pair as 100 × best/value (larger is better).</em></p>
+<p align="center"><em>FID and DISTS on the five primary benchmarks, normalized for each dataset–metric pair as 100 × best/value (larger is better). Figure 2 of the paper.</em></p>
 
 ### Quantitative Comparison
 **Bold** and <ins>underlined</ins> values indicate the best and second-best results.
@@ -168,7 +168,8 @@ downloaded from the Hub. `--lora` also accepts a checkpoint written by `geocr.tr
 one `preds/<id>.npy` per test image (a CHW array in the dataset's value range) and a `manifest.json`.
 
 Inference integrates the learned flow from Gaussian noise with four Euler steps on a uniform time grid, without
-classifier-free guidance, with a fixed per-sample noise seed.
+classifier-free guidance, with a fixed per-sample noise seed. For T-CLOUD, whose pretraining data are RGB-only, the
+non-RGB latent stays at zero, as in training.
 
 ## 📏 Evaluation
 
@@ -281,7 +282,7 @@ GeoCR/
 ├── splits/            frozen split lists and split-check files
 ├── baselines/         the ten comparison methods
 ├── DATA.md            datasets, preparation, split checks, evaluation settings
-└── MODEL_ZOO.md       results of the paper with the corresponding weights
+└── MODEL_ZOO.md       results with the corresponding weights
 ```
 
 ## 📑 Citation

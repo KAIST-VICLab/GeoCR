@@ -21,8 +21,8 @@ from torch import nn
 
 from geocr.config import RunCfg, load_config, resolve_and_freeze
 from geocr.data.benchmarks import PROVIDERS
-from geocr.data.cr_corpus import (NIR_POS, CRCorpus, apply_family_slice, family_for_source,
-                                  stem_key_for_source)
+from geocr.data.cr_corpus import (FAMILY, NIR_POS, CRCorpus, apply_family_slice,
+                                  family_for_source, stem_key_for_source)
 from geocr.flows.flow_matching import euler_sample, flow_loss, interpolate, sample_t
 from geocr.lora import inject_lora
 from geocr.metrics.lineages import tcloud_metrics
@@ -204,7 +204,8 @@ def validate(model, codec, load_val, cfg: RunCfg, device, load_metric_batch=None
     acc: dict = {}
     for s in (0, 1, 2, 3):
         z_hat = euler_sample(fn, z1.shape, 8, device,
-                             generator=torch.Generator(device=device).manual_seed(s))
+                             generator=torch.Generator(device=device).manual_seed(s),
+                             zero_nonrgb=FAMILY.get(src) == "none")     # as in geocr.infer
         rgb, nonrgb = codec.decode_optical(z_hat, stem=stem)
         nonrgb_refl, partial = _pad_nonrgb(norms.s2.nonrgb_to_refl(nonrgb))
         pred = norms.s2.merge_refl(norms.s2.rgb_to_refl(rgb), nonrgb_refl)

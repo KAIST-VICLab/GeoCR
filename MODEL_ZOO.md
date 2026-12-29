@@ -1,6 +1,6 @@
 # GeoCR Model Zoo
 
-Results of the paper (arXiv:2609.32510, Tables 2–5, 10, 11 and 17) with the weights that correspond to each row. Unless noted otherwise, the weights are in the Hugging Face repository [JeonghyeokDo/GeoCR](https://huggingface.co/JeonghyeokDo/GeoCR): GeoCR under `transformer/` and `lora/`, the retrained comparison methods under `baselines/<dataset>/<method>/`, one checkpoint each. The code that trains and runs each comparison method is in [`baselines/`](baselines/).
+Results with the weights that correspond to each row; table numbers refer to the paper (arXiv:2609.32510). Unless noted otherwise, the weights are in the Hugging Face repository [JeonghyeokDo/GeoCR](https://huggingface.co/JeonghyeokDo/GeoCR): GeoCR under `transformer/` and `lora/`, the retrained comparison methods under `baselines/<dataset>/<method>/`, one checkpoint each. The code that trains and runs each comparison method is in [`baselines/`](baselines/).
 
 FID, DISTS, KID, DINO similarity and LPIPS are computed on RGB views; PSNR and SSIM use the bands listed for each setting ([DATA.md](DATA.md#evaluation-settings)). Lower is better for FID, DISTS, KID and LPIPS; higher is better for DINO similarity, SSIM and PSNR.
 
@@ -77,7 +77,7 @@ Table 4b · `--dataset sen12ms-cr-rgb` · PSNR/SSIM bands: RGB · N<sub>test</su
 
 ## T-CLOUD
 
-Table 17a · `--dataset t-cloud` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 588
+Comparison methods: Table 17a; GeoCR: released code · `--dataset t-cloud` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 588
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
@@ -91,8 +91,8 @@ Table 17a · `--dataset t-cloud` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 5
 | ThiefCloud | TCSVT'25 | 40.4 | 0.123 | 0.0058 | 0.726 | 0.109 | 0.861 | 29.36 | [`final.pth`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/baselines/t-cloud/thiefcloud) |
 | EMRDM | CVPR'25 | 36.5 | 0.121 | 0.0045 | 0.759 | 0.110 | 0.867 | 28.25 | [`last.ckpt`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/baselines/t-cloud/emrdm) |
 | GACR | ECCV'26 | 39.2 | 0.120 | 0.0058 | 0.747 | 0.113 | 0.858 | 29.56 | [`0020000.pt`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/baselines/t-cloud/gacr) |
-| **GeoCR (w/o FT)** | – | 36.5 | 0.126 | 0.0024 | 0.763 | 0.122 | 0.785 | 27.15 | [`transformer/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/transformer) |
-| **GeoCR (LoRA)** | – | 36.3 | 0.125 | 0.0022 | 0.751 | 0.122 | 0.786 | 27.23 | [`lora/t-cloud/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/lora/t-cloud) |
+| **GeoCR (w/o FT)** | – | 33.4 | 0.119 | 0.0007 | 0.762 | 0.113 | 0.787 | 28.49 | [`transformer/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/transformer) |
+| **GeoCR (LoRA)** | – | 33.3 | 0.119 | 0.0007 | 0.762 | 0.113 | 0.787 | 28.47 | [`lora/t-cloud/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/lora/t-cloud) |
 
 ## CUHK-CR1, RGB+NIR
 

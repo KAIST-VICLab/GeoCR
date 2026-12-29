@@ -5,8 +5,10 @@
 
 The learned flow is integrated from Gaussian noise with four Euler steps on a uniform time grid,
 without classifier-free guidance; the noise of each sample is seeded by its split-list id, so the
-output does not depend on the batch size. ``--out`` receives ``preds/<id>.npy`` (CHW float in the
-dataset's domain, in [0, 1]; bands the model does not predict are NaN) and ``manifest.json``.
+output depends on the batch size only through rounding. For T-CLOUD, whose pretraining data are
+RGB-only, the non-RGB latent stays at zero, as in training; the other settings sample the full
+latent. ``--out`` receives ``preds/<id>.npy`` (CHW float in the dataset's domain, in [0, 1]; bands
+the model does not predict are NaN) and ``manifest.json``.
 Weights come from the Hugging Face repo (downloaded on first use) or a local copy of it.
 """
 from __future__ import annotations
@@ -145,6 +147,7 @@ def dump_corpus(model, codec, provider, sids: list[str], entry: dict, out_dir: P
     norms = Norms()
     member = entry["member"]
     fam, stem = (FAMILY[member], STEM_KEY[member]) if member else ("none", None)
+    zero_nonrgb = FAMILY.get(member) == "none"        # RGB-only in pretraining: T-CLOUD
     dtype = np.float16 if len(entry["bands"]) == 13 and len(sids) >= 5000 else np.float32
     rng = np.random.default_rng(0)        # SAR-drop and null draws (probability 0 or 1)
     k, sar_used, predicted = None, False, None
@@ -159,7 +162,8 @@ def dump_corpus(model, codec, provider, sids: list[str], entry: dict, out_dir: P
         obs = assemble_obs(codec, batch)
         shape = encode_target(codec, batch).shape        # only the latent shape is used
         fn = lambda z, t: model(z, t, **obs)
-        z_hat = euler_sample(fn, shape, NFE, device, z0=_sample_noise(chunk, shape, EVAL_SEED))
+        z_hat = euler_sample(fn, shape, NFE, device, z0=_sample_noise(chunk, shape, EVAL_SEED),
+                             zero_nonrgb=zero_nonrgb)
         rgb, nonrgb = codec.decode_optical(z_hat, stem=stem or 10)
         nonrgb_refl = norms.s2.nonrgb_to_refl(nonrgb) if fam in ("nonrgb10", "nir1") else None
         arr, predicted = to_dump_array(entry, norms.s2.rgb_to_refl(rgb), nonrgb_refl)
@@ -170,7 +174,7 @@ def dump_corpus(model, codec, provider, sids: list[str], entry: dict, out_dir: P
         if (i // batch_size) % 25 == 0:
             print(f"[infer] {i + len(chunk)}/{len(sids)}", flush=True)
     return dict(n_written=len(sids), k=k, sar_used=sar_used, bands_predicted=predicted,
-                dtype=np.dtype(dtype).name)
+                dtype=np.dtype(dtype).name, zero_nonrgb=zero_nonrgb)
 
 
 def _weights_dir(spec: str, lora_slug: str | None) -> Path:
@@ -284,7 +288,7 @@ def main() -> None:
         "dtype": stats["dtype"], "processing_level": entry["level"],
         "method": f"geocr-{row}", "run_id": args.out.name, "ckpt_selection": "final",
         "train_split_sha256": train_sha, "n_train": n_train,
-        "sampler": {"type": "euler", "nfe": NFE},
+        "sampler": {"type": "euler", "nfe": NFE, "zero_nonrgb": stats["zero_nonrgb"]},
         "eval_noise": {"seed": EVAL_SEED, "keying": "blake2b(seed|sid) per sample"},
         "frames_used": stats["k"], "sar_used": stats["sar_used"],
         "bands_predicted": stats["bands_predicted"],
