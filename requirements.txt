@@ -17,3 +17,5 @@ pyiqa==0.1.16
 lpips==0.1.4
 # optional: AllClear preparation (geocr.data.transcode falls back to tifffile without it)
 rasterio==1.4.3
+# optional: cloud masks for the SEN12MS-CR-TS training sequences (geocr.data.make_sen12mscrts_splits)
+s2cloudless==1.7.3

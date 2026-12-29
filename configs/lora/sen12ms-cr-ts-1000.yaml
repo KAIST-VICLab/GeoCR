@@ -1,0 +1,32 @@
+# CR_DATASETS=<data> python -m geocr.train configs/lora/sen12ms-cr-ts-1000.yaml
+name: lora/sen12ms-cr-ts-1000
+data:
+  source: sen12mscrts
+  root: ${oc.env:CR_DATASETS,CR_datasets}/SEN12MS-CR-TS
+  train_split: train_1000
+  resolution: 256
+  k_choices: [3]
+  k_probs: [1.0]
+  s1_drop: 0.1
+model:
+  ae_path: weights/vae/ae.safetensors
+  stems_path: weights/stems/stems.safetensors
+  nonrgb_enabled: true
+  nonrgb_stems: ["10", "10b", "1"]
+  lora_rank: 16
+  lora_alpha: 16.0
+flow:
+  time_scheme: logit_normal
+  shift: 1.36
+loss:
+  nonrgb_weight: 1.0
+train:
+  seed: 2026
+  output_dir: runs/lora/sen12ms-cr-ts-1000
+  init_from: weights/transformer
+  steps: 3000
+  batch_size: 8
+  grad_accum: 4
+  lr: 1.0e-4
+  warmup_steps: 150
+  ckpt_keep: 2

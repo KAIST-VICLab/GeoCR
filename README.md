@@ -40,6 +40,7 @@
 </div>
 
 ## 📧 News
+- **Dec 2026:** Code for held-out transfer, temporal aggregation and acquisition-time conditioning on SEN12MS-CR-TS is released.
 - **Dec 2026:** GeoCR accepted to ICLR 2027. :tada:
 - **Oct 2026:** Code, pretrained weights, LoRA adapters and the retrained comparison methods are released.
 - **Sep 2026:** This repository is created.
@@ -101,6 +102,7 @@ GeoCR achieves the best FID and DISTS on full-band Sen2_MTC_New and SEN12MS-CR a
 - ✅ Evaluation scripts
 - ✅ Pretrained weights and LoRA adapters
 - ✅ Comparison methods: code, configurations and weights
+- ✅ SEN12MS-CR-TS: held-out transfer, temporal aggregation and acquisition-time conditioning
 
 ## 🤗 Model Weights
 
@@ -139,8 +141,9 @@ All commands are run from the repository root.
 
 GeoCR is pretrained on the training splits of ten datasets and evaluated on the test splits of SEN12MS-CR,
 Sen2_MTC_New, WHUS2-CRv, T-CLOUD, CUHK-CR1 and CUHK-CR2, plus RGB-only settings of SEN12MS-CR, Sen2_MTC_New and
-WHUS2-CRv. **[DATA.md](DATA.md)** gives the download link of each dataset, the directory layout, the preparation
-commands, the split checks, the pretraining mixture and the evaluation settings. In short:
+WHUS2-CRv. SEN12MS-CR-TS is held out from pretraining. **[DATA.md](DATA.md)** gives the download link of each
+dataset, the directory layout, the preparation commands, the split checks, the pretraining mixture and the evaluation
+settings. In short:
 
 ```bash
 export CR_DATASETS=/path/to/datasets      # one folder per dataset, laid out as in DATA.md
@@ -160,9 +163,9 @@ python -m geocr.infer --dataset sen12ms-cr --weights weights --lora sen12ms-cr -
 ```
 
 `--dataset` is one of `sen12ms-cr`, `sen2-mtc-new`, `whus2-crv`, `t-cloud`, `cuhk-cr1`, `cuhk-cr2`,
-`sen12ms-cr-rgb`, `sen2-mtc-new-rgb`, `whus2-crv-rgb`. Without `--weights`, the files are downloaded from the Hub.
-`--lora` also accepts a checkpoint written by `geocr.train`. The output directory receives one `preds/<id>.npy` per
-test image (a CHW array in the dataset's value range) and a `manifest.json`.
+`sen12ms-cr-rgb`, `sen2-mtc-new-rgb`, `whus2-crv-rgb`, `sen12ms-cr-ts`. Without `--weights`, the files are
+downloaded from the Hub. `--lora` also accepts a checkpoint written by `geocr.train`. The output directory receives
+one `preds/<id>.npy` per test image (a CHW array in the dataset's value range) and a `manifest.json`.
 
 Inference integrates the learned flow from Gaussian noise with four Euler steps on a uniform time grid, without
 classifier-free guidance, with a fixed per-sample noise seed.
@@ -177,8 +180,8 @@ python -m geocr.eval --dataset sen12ms-cr --pred outputs/sen12ms-cr/wo-ft \
 python -m geocr.eval --dataset sen12ms-cr --pred outputs/sen12ms-cr/wo-ft --metrics fid,dists,kid,lpips,ssim,psnr
 ```
 
-The evaluator follows Appendix G of the paper. FID, KID, DISTS, LPIPS and DINO similarity are computed on RGB
-views; PSNR and SSIM use the bands of [Table 12](DATA.md#evaluation-settings), and CUHK-CR1 excludes the
+The evaluator follows Appendix I of the paper. FID, KID, DISTS, LPIPS and DINO similarity are computed on RGB
+views; PSNR and SSIM use the bands of [Table 20](DATA.md#evaluation-settings), and CUHK-CR1 excludes the
 duplicate images listed in [`splits/`](splits/). DINO similarity uses the frozen DINOv3-SAT ViT-L/16: request the
 weights from [Meta](https://github.com/facebookresearch/dinov3) (DINOv3 License) and pass a clone of the DINOv3
 repository with `--dino-repo`. The same command scores the predictions of the comparison methods.
@@ -215,6 +218,44 @@ python -m geocr.infer --dataset sen12ms-cr --weights weights --lora runs/lora/se
 Any config value can be overridden on the command line with a dotted key, for example
 `train.output_dir=runs/lora/my-run`.
 
+## 🧭 Held-Out Transfer and Acquisition Time
+
+SEN12MS-CR-TS is excluded from pretraining. [DATA.md](DATA.md#sen12ms-cr-ts) describes its preparation, and
+[MODEL_ZOO.md](MODEL_ZOO.md#sen12ms-cr-ts-held-out-from-pretraining) lists the results.
+
+**Zero-shot transfer** (Table 5). The released checkpoint on the 3,425 *near3* test samples, with and without SAR:
+
+```bash
+python -m geocr.infer --dataset sen12ms-cr-ts --weights weights --out outputs/sen12ms-cr-ts/wo-ft
+python -m geocr.infer --dataset sen12ms-cr-ts --weights weights --no-sar --out outputs/sen12ms-cr-ts/wo-ft-no-sar
+python -m geocr.eval --dataset sen12ms-cr-ts --pred outputs/sen12ms-cr-ts/wo-ft --metrics psnr,ssim,sam,lpips,dists
+```
+
+**Temporal aggregation** (Table 10). The same checkpoint with the K cloudy acquisitions closest to the target date:
+
+```bash
+for k in 1 2 3 4 5 6; do
+  python -m geocr.infer --dataset sen12ms-cr-ts --split test_k$k --weights weights --out outputs/sen12ms-cr-ts/k$k
+  python -m geocr.eval --dataset sen12ms-cr-ts --split test_k$k --pred outputs/sen12ms-cr-ts/k$k --metrics psnr,lpips,dists
+done
+```
+
+**Few-shot adaptation** (Table 5) and **acquisition-time conditioning** (Table 11). LoRA on 100 or 1,000 training
+sequences. With `model.acquisition_time=true`, a zero-initialized token modulation module conditions each cloudy
+observation on its signed offset Δt, in days, from the clear target date:
+
+```bash
+python -m geocr.data.make_sen12mscrts_splits train --root "$CR_DATASETS/SEN12MS-CR-TS"
+python -m geocr.train configs/lora/sen12ms-cr-ts-100.yaml       # 100 sequences (LoRA-100)
+python -m geocr.train configs/lora/sen12ms-cr-ts-1000.yaml      # 1,000 sequences
+python -m geocr.train configs/lora/sen12ms-cr-ts-100-dt.yaml    # LoRA-100 + Δt
+python -m geocr.infer --dataset sen12ms-cr-ts --weights weights --lora runs/lora/sen12ms-cr-ts-100-dt/ckpt_final.pt \
+  --out outputs/sen12ms-cr-ts/lora-100-dt
+```
+
+The released U-TAE and UnCRtainTS checkpoints run on the same samples with
+[`baselines/uncrtaints/infer_released.py`](baselines/uncrtaints/README.md#released-checkpoints-on-sen12ms-cr-ts).
+
 ## 🔁 Comparison Methods
 
 The ten comparison methods are retrained on each dataset's training split using the official implementations and
@@ -229,8 +270,8 @@ GeoCR/
 ├── geocr/
 │   ├── models/        GeoCR flow transformer, FLUX.2 blocks and autoencoder, stems, codec
 │   ├── flows/         flow matching: time sampling, loss, Euler sampler
-│   ├── data/          dataset readers, pretraining mixture, AllClear preparation, exporters
-│   ├── metrics/       PSNR/SSIM of each evaluation setting
+│   ├── data/          dataset readers, pretraining mixture, AllClear and SEN12MS-CR-TS preparation, exporters
+│   ├── metrics/       PSNR, SSIM and SAM of each evaluation setting
 │   ├── eval/          python -m geocr.eval
 │   ├── stems.py       Stage 1 training
 │   ├── train.py       Stage 2 pretraining and LoRA training

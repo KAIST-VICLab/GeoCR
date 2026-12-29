@@ -12,7 +12,7 @@ MAX_FEATURE_N = 3000
 
 
 def feature_ids(ids: list[str]) -> list[str]:
-    """Every k-th id with k = ceil(N / 3000): the images the feature metrics are computed on."""
+    """Every k-th id with k = ceil(N / 3000); datasets with ``feature_all`` use every id instead."""
     return ids[::max(1, math.ceil(len(ids) / MAX_FEATURE_N))]
 
 

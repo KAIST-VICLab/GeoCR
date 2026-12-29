@@ -26,7 +26,7 @@ method and dataset (seed 0) is on the Hugging Face Hub under
 | [`emrdm`](emrdm) | EMRDM | CVPR'25 | [Ly403/EMRDM](https://github.com/Ly403/EMRDM) `257d2a15e3572551ce40ab9d62cdded0346455e6` | AGPL-3.0 |
 | [`gacr`](gacr) | GACR | ECCV'26 | [wzy6055/GACR](https://github.com/wzy6055/GACR) `9690a3f50f326532bb7e71715900b2f8d1229c6b` | MIT |
 
-The datasets of each method are the cells of Tables 2, 3, 4 and 10 of the paper:
+The datasets of each method are the cells of Tables 2, 3, 4 and 17 of the paper:
 
 | | t-cloud | cuhk-cr1 | cuhk-cr2 | sen2-mtc-new | sen12ms-cr | whus2-crv | sen2-mtc-new-rgb | sen12ms-cr-rgb | whus2-crv-rgb |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -35,6 +35,9 @@ The datasets of each method are the cells of Tables 2, 3, 4 and 10 of the paper:
 | DiffCR | ✓ | ✓ | ✓ | ✓ | | | | | |
 | IDF-CR | ✓ | | ✓ | | | ✓ | | | |
 | ThiefCloud | ✓ | | ✓ | ✓ | | | | | |
+
+On the held-out SEN12MS-CR-TS (Tables 5 and 10), the paper uses the released checkpoints of U-TAE and UnCRtainTS
+instead: see [`uncrtaints/README.md`](uncrtaints/README.md#released-checkpoints-on-sen12ms-cr-ts).
 
 The upstream licence texts, and a note on the repositories that publish none, are in
 [`baselines/licenses`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/baselines/licenses) on the

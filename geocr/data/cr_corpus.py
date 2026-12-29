@@ -44,6 +44,8 @@ STEM_KEY: dict[str, str | None] = {
     "sen2mtc_new": "1", "cuhk_cr": "1", "cuhk_cr2": "1", "sen2mtc_old": "1",
     "tcloud": None, "rice": None, "rice2": None,
 }
+#: Held-out dataset -> the member with the same bands and radiometry, whose family and stem it uses.
+HELD_OUT: dict[str, str] = {"sen12mscrts": "sen12mscr"}
 #: Position of B8 (13-band index 7) inside the 10-band nonrgb tensor.
 NIR_POS = NONRGB_IDX.index(7)
 
@@ -55,8 +57,9 @@ _HW_KEYS = ("frames_rgb", "frames_nonrgb", "s1",
 
 
 def stem_key_for_source(source: str) -> str | None:
-    """Non-RGB stem key for a single-benchmark ``data.source`` (a provider KIND): the key the
-    pretraining used for that corpus, or None (no member maps to it, or it has no stem)."""
+    """Non-RGB stem key for a single-benchmark ``data.source`` (a provider KIND): that of its
+    mixture member (for a held-out dataset, its ``HELD_OUT`` member), or None for RGB-only data."""
+    source = HELD_OUT.get(source, source)
     keys = {STEM_KEY[n] for n, kind in PROVIDER_OF.items() if kind == source}
     if len(keys) > 1:
         raise ValueError(f"provider kind {source!r} serves cr_corpus members "
@@ -65,8 +68,9 @@ def stem_key_for_source(source: str) -> str | None:
 
 
 def family_for_source(source: str) -> str:
-    """Band family for a single-benchmark ``data.source``; kinds that are not mixture members
-    (the RGB-only renderings) are "none"."""
+    """Band family for a single-benchmark ``data.source`` (for a held-out dataset, that of its
+    ``HELD_OUT`` member); the RGB-only renderings are "none"."""
+    source = HELD_OUT.get(source, source)
     fams = {FAMILY[n] for n, kind in PROVIDER_OF.items() if kind == source}
     if len(fams) > 1:
         raise ValueError(f"provider kind {source!r} serves cr_corpus members "

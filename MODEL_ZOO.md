@@ -1,6 +1,6 @@
 # GeoCR Model Zoo
 
-Results of the paper (arXiv:2609.32510, Tables 2, 3, 4 and 10) with the weights that correspond to each row. All weights are in the Hugging Face repository [JeonghyeokDo/GeoCR](https://huggingface.co/JeonghyeokDo/GeoCR): GeoCR under `transformer/` and `lora/`, the retrained comparison methods under `baselines/<dataset>/<method>/`, one checkpoint each. The code that trains and runs each comparison method is in [`baselines/`](baselines/).
+Results of the paper (arXiv:2609.32510, Tables 2–5, 10, 11 and 17) with the weights that correspond to each row. Unless noted otherwise, the weights are in the Hugging Face repository [JeonghyeokDo/GeoCR](https://huggingface.co/JeonghyeokDo/GeoCR): GeoCR under `transformer/` and `lora/`, the retrained comparison methods under `baselines/<dataset>/<method>/`, one checkpoint each. The code that trains and runs each comparison method is in [`baselines/`](baselines/).
 
 FID, DISTS, KID, DINO similarity and LPIPS are computed on RGB views; PSNR and SSIM use the bands listed for each setting ([DATA.md](DATA.md#evaluation-settings)). Lower is better for FID, DISTS, KID and LPIPS; higher is better for DINO similarity, SSIM and PSNR.
 
@@ -77,7 +77,7 @@ Table 4b · `--dataset sen12ms-cr-rgb` · PSNR/SSIM bands: RGB · N<sub>test</su
 
 ## T-CLOUD
 
-Table 10a · `--dataset t-cloud` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 588
+Table 17a · `--dataset t-cloud` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 588
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
@@ -96,7 +96,7 @@ Table 10a · `--dataset t-cloud` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 5
 
 ## CUHK-CR1, RGB+NIR
 
-Table 10b · `--dataset cuhk-cr1` · PSNR/SSIM bands: RGB+NIR · N<sub>test</sub> = 98
+Table 17b · `--dataset cuhk-cr1` · PSNR/SSIM bands: RGB+NIR · N<sub>test</sub> = 98
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
@@ -109,7 +109,7 @@ Table 10b · `--dataset cuhk-cr1` · PSNR/SSIM bands: RGB+NIR · N<sub>test</sub
 
 ## WHUS2-CRv, native multispectral
 
-Table 10c · `--dataset whus2-crv` · PSNR/SSIM bands: 13 bands · N<sub>test</sub> = 3,746
+Table 17c · `--dataset whus2-crv` · PSNR/SSIM bands: 13 bands · N<sub>test</sub> = 3,746
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
@@ -122,7 +122,7 @@ Table 10c · `--dataset whus2-crv` · PSNR/SSIM bands: 13 bands · N<sub>test</s
 
 ## WHUS2-CRv, RGB-only
 
-Table 10d · `--dataset whus2-crv-rgb` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 3,746
+Table 17d · `--dataset whus2-crv-rgb` · PSNR/SSIM bands: RGB · N<sub>test</sub> = 3,746
 
 | Method | Venue | FID↓ | DISTS↓ | KID↓ | DINO↑ | LPIPS↓ | SSIM↑ | PSNR↑ | Weights |
 |---|---|---|---|---|---|---|---|---|---|
@@ -132,6 +132,52 @@ Table 10d · `--dataset whus2-crv-rgb` · PSNR/SSIM bands: RGB · N<sub>test</su
 | HI-Diff | NeurIPS'23 | 17.8 | 0.107 | 0.0018 | 0.853 | 0.096 | 0.894 | 29.91 | [`net_g_latest.pth`, `net_le_dm_latest.pth`, `net_d_latest.pth`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/baselines/whus2-crv-rgb/hidiff) |
 | **GeoCR (w/o FT)** | – | 21.6 | 0.137 | 0.0032 | 0.786 | 0.133 | 0.833 | 27.16 | [`transformer/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/transformer) |
 | **GeoCR (LoRA)** | – | 20.7 | 0.138 | 0.0039 | 0.811 | 0.134 | 0.804 | 25.35 | [`lora/whus2-crv-rgb/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/lora/whus2-crv-rgb) |
+
+## SEN12MS-CR-TS, held out from pretraining
+
+`--dataset sen12ms-cr-ts` · PSNR/SSIM/SAM bands: 13 bands · LPIPS and DISTS on RGB views. The commands are in the
+[README](README.md#-held-out-transfer-and-acquisition-time). "Authors" marks the checkpoints released with
+[UnCRtainTS](https://github.com/PatrickTUM/UnCRtainTS), trained on the full SEN12MS-CR-TS training split
+([how to run them](baselines/uncrtaints/README.md#released-checkpoints-on-sen12ms-cr-ts)). The LoRA rows are trained with
+the linked configurations; their weights are not released.
+
+### Held-out transfer and few-shot adaptation
+
+Table 5 · `--split test` · N<sub>test</sub> = 3,425
+
+| Target training data | Method | PSNR↑ | SSIM↑ | SAM↓ | LPIPS↓ | DISTS↓ | Weights |
+|---|---|---|---|---|---|---|---|
+| Full split | U-TAE | 28.53 | 0.868 | 9.52 | 0.338 | 0.266 | Authors (`utae`) |
+| Full split | UnCRtainTS, no SAR | 28.93 | 0.897 | 8.54 | 0.270 | 0.237 | Authors (`noSAR_1`) |
+| Full split | UnCRtainTS | 30.50 | 0.906 | 7.39 | 0.252 | 0.232 | Authors (`diagonal_1`) |
+| None (zero-shot) | **GeoCR (w/o FT)**, no SAR | 29.56 | 0.865 | 8.35 | 0.196 | 0.183 | [`transformer/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/transformer) |
+| None (zero-shot) | **GeoCR (w/o FT)** | 29.86 | 0.873 | 7.91 | 0.180 | 0.169 | [`transformer/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/transformer) |
+| 100 sequences | **GeoCR (LoRA)** | 31.98 | 0.903 | 6.24 | 0.124 | 0.127 | [config](configs/lora/sen12ms-cr-ts-100.yaml) |
+| 1,000 sequences | **GeoCR (LoRA)** | 31.87 | 0.899 | 6.30 | 0.131 | 0.133 | [config](configs/lora/sen12ms-cr-ts-1000.yaml) |
+
+### Temporal aggregation
+
+Table 10 · `--split test_k<K>` · N<sub>test</sub> = 1,713. PSNR↑ / LPIPS↓ / DISTS↓ with the K cloudy acquisitions closest to
+the clear target date; GeoCR uses the unchanged zero-shot checkpoint.
+
+| Method | K = 1 | K = 2 | K = 3 | K = 4 | K = 6 |
+|---|---|---|---|---|---|
+| Mean input–target gap (days) | 11.0 | 13.8 | 17.5 | 20.7 | 28.2 |
+| U-TAE | 26.01 / 0.430 / 0.335 | 28.24 / 0.349 / 0.272 | 28.52 / 0.337 / 0.266 | 28.92 / 0.323 / 0.257 | 28.70 / 0.328 / 0.257 |
+| UnCRtainTS | 25.74 / 0.407 / 0.313 | 29.25 / 0.293 / 0.253 | 30.48 / 0.251 / 0.231 | 30.94 / 0.229 / 0.216 | 31.05 / 0.211 / 0.204 |
+| UnCRtainTS, no SAR | 24.91 / 0.447 / 0.353 | 27.90 / 0.315 / 0.263 | 28.90 / 0.269 / 0.236 | 29.25 / 0.239 / 0.216 | 29.22 / 0.222 / 0.205 |
+| **GeoCR (zero-shot)** | 27.53 / 0.281 / 0.238 | 29.22 / 0.204 / 0.185 | 29.83 / 0.180 / 0.168 | 30.55 / 0.155 / 0.150 | 31.11 / 0.140 / 0.139 |
+
+### Acquisition-time conditioning
+
+Table 11 · `--split test` · N<sub>test</sub> = 3,425. The LoRA rows are the mean ± standard deviation over three paired runs,
+each with 100 sequences of the training split.
+
+| Method | PSNR↑ | SSIM↑ | SAM↓ | LPIPS↓ | DISTS↓ | Weights |
+|---|---|---|---|---|---|---|
+| **GeoCR (zero-shot)** | 29.86 | 0.873 | 7.91 | 0.180 | 0.169 | [`transformer/`](https://huggingface.co/JeonghyeokDo/GeoCR/tree/main/transformer) |
+| **GeoCR + LoRA-100** | 31.98 ± 0.19 | 0.903 ± 0.002 | 6.24 ± 0.08 | 0.124 ± 0.005 | 0.127 ± 0.003 | [config](configs/lora/sen12ms-cr-ts-100.yaml) |
+| **GeoCR + LoRA-100 + Δt** | 32.34 ± 0.12 | 0.907 ± 0.000 | 6.00 ± 0.05 | 0.117 ± 0.002 | 0.121 ± 0.001 | [config](configs/lora/sen12ms-cr-ts-100-dt.yaml) |
 
 ## Licences
 

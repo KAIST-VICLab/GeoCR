@@ -1,8 +1,9 @@
 # Frozen splits
 
 The exact sample lists used for pretraining, LoRA adaptation and evaluation, plus the split-check
-results described in Appendix F of the paper. No imagery is included. In the `.txt` lists, each line
-names one sample by an image path relative to the dataset directory (an ROI number for AllClear).
+results described in Appendix H of the paper. No imagery is included. In the `.txt` lists, each line
+names one sample by an image path relative to the dataset directory (an ROI number for AllClear, a
+sequence id for SEN12MS-CR-TS).
 
 The folders mirror the dataset directories under `$CR_DATASETS` (see [DATA.md](../DATA.md)), so
 one command, run from the repository root, puts every list where the data loaders read it:
@@ -27,9 +28,16 @@ cp -r splits/*/ "$CR_DATASETS"/
 | `C-CUHK/CUHK-CR1/splits/{train,val,test}.txt` | Official test set; `train` and `val` partition the official training set | 508 / 26 / 134 |
 | `C-CUHK/CUHK-CR1/splits/test_exclude.txt` | CUHK-CR1 test images excluded from evaluation: 32 train/validation duplicates and 4 within-test duplicates, each with the image it duplicates | 36 |
 | `C-CUHK/CUHK-CR2/splits/{train,val,test}.txt` | Official test set; `train` and `val` partition the official training set | 426 / 22 / 111 |
+| `SEN12MS-CR-TS/splits/test.txt` | *near3* test sequences of the held-out dataset (Section 4.4) | 3,425 |
+| `SEN12MS-CR-TS/splits/test_k{1,2,3,4,5,6}.txt` | Every second test sequence with its K closest cloudy acquisitions (Table 10 reports K = 1, 2, 3, 4 and 6) | 1,713 each |
 | `trainval.txt` in the SEN12MS-CR, WHUS2-CRv, Sen2_MTC_New, T-CLOUD, CUHK-CR1 and CUHK-CR2 folders | `train.txt` followed by `val.txt`: the training split for LoRA adaptation | 114,319 / 20,704 / 2,730 / 2,351 / 534 / 448 |
 | `SHA256SUMS` | Checksums of every file above (`cd splits && sha256sum -c SHA256SUMS`) | |
 
 Pretraining reads each dataset's `train.txt`. The RGB-only versions of SEN12MS-CR, Sen2_MTC_New and
 WHUS2-CRv use the lists of their source dataset. CUHK-CR1 is evaluated on `test.txt` minus
 `test_exclude.txt` (98 images); every other test set is evaluated in full.
+
+A SEN12MS-CR-TS id such as `ROIs1158__106__p0__t1__in0-2-3__s0` names the region of interest, the
+patch, and the acquisitions (0–29) of the clear target (`t`), the cloudy inputs (`in`) and the SAR
+scene (`s`). `python -m geocr.data.make_sen12mscrts_splits` builds these lists from the imagery, including
+the few-shot training lists, which are not shipped (see [DATA.md](../DATA.md#sen12ms-cr-ts)).

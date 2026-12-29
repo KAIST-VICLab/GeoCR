@@ -151,7 +151,7 @@ def _step_loss(model, codec, batch, cfg: RunCfg, device, gen):
         # z1's z_non half is zero here; keep it zero at every t instead of feeding pure noise
         eps[:, 128:] = 0
     z_t, u_star = interpolate(z1, eps, t)
-    v = model(z_t, t, obs["obs_lat"], obs["obs_mod"], uncond=batch["uncond"])
+    v = model(z_t, t, uncond=batch["uncond"], **obs)
     # nonrgb_loss_w = 0 for mixture members without a non-RGB target
     loss, parts = flow_loss(v, u_star,
                             cfg.loss.nonrgb_weight * float(batch.get("nonrgb_loss_w", 1.0)))
@@ -200,7 +200,7 @@ def validate(model, codec, load_val, cfg: RunCfg, device, load_metric_batch=None
     stem = 10
     if cfg.model.nonrgb_enabled and src != "cr_corpus":
         stem = stem_key_for_source(src) or 10
-    fn = lambda z, t: model(z, t, obs["obs_lat"], obs["obs_mod"])
+    fn = lambda z, t: model(z, t, **obs)
     acc: dict = {}
     for s in (0, 1, 2, 3):
         z_hat = euler_sample(fn, z1.shape, 8, device,
@@ -280,13 +280,22 @@ def main() -> None:
         n = inject_lora(model, cfg.model.lora_rank, cfg.model.lora_alpha)
         trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
         print(f"[lora] wrapped {n} linears, rank {cfg.model.lora_rank}, trainable {trainable:,}")
+    if cfg.model.acquisition_time:
+        model.add_acquisition_time()
+        print(f"[dt] acquisition-time conditioning, trainable "
+              f"{sum(p.numel() for p in model.dt_in.parameters()):,}")
     raw = model
     ddp = None
     if world > 1:
         model = ddp = nn.parallel.DistributedDataParallel(model, device_ids=[device.index])
     if cfg.train.compile:
         model = torch.compile(model)        # training forward only; raw stays eager
-    params = [p for p in raw.parameters() if p.requires_grad]
+    trainable = {n: p for n, p in raw.named_parameters() if p.requires_grad}
+    params = list(trainable.values())
+    # dt_in is clipped on its own: near its zero initialisation its gradient is far larger than
+    # the adapters', and a joint norm would scale the adapters' gradients down
+    clip_groups = [[p for n, p in trainable.items() if n.startswith("dt_in.") == is_dt]
+                   for is_dt in (False, True)]
     opt = torch.optim.AdamW(params, lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
     ema = Ema(raw, cfg.train.ema_decay) if cfg.train.ema_decay > 0 else None
     gen = torch.Generator(device=device).manual_seed(cfg.train.seed * world + rank)
@@ -327,9 +336,9 @@ def main() -> None:
                 (loss / accum).backward()
             parts_acc = {k: parts_acc.get(k, 0.0) + v.item() / accum
                          for k, v in {**parts, "loss": loss.detach()}.items()}
-        gnorm = torch.nn.utils.clip_grad_norm_(params, cfg.train.max_grad_norm)
+        gnorms = [torch.nn.utils.clip_grad_norm_(g, cfg.train.max_grad_norm) for g in clip_groups]
         # a non-finite gradient skips the update; 25 in a row stop the run
-        if bool(torch.isfinite(gnorm)):
+        if all(bool(torch.isfinite(n)) for n in gnorms):
             opt.step()
             if ema is not None:
                 ema.update(raw, step)
@@ -343,7 +352,7 @@ def main() -> None:
 
         if rank == 0 and (step % cfg.train.log_every == 0 or step == cfg.train.steps - 1):
             rec = {"step": step, "lr": opt.param_groups[0]["lr"],
-                   "grad_norm": float(gnorm), "sec": time.time() - t0, **parts_acc,
+                   "grad_norm": float(gnorms[0]), "sec": time.time() - t0, **parts_acc,
                    **({"nonfinite_skips": nonfinite_total} if nonfinite_total else {})}
             log.write(json.dumps(rec) + "\n")
             log.flush()

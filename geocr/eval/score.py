@@ -1,9 +1,9 @@
-"""PSNR/SSIM of prediction directories, and the dataset registry shared with the baseline adapters.
+"""PSNR, SSIM and SAM of predictions, and the dataset registry shared with the baseline adapters.
 
-A prediction directory holds ``preds/<key>.npy`` for every id of the test split list, where ``key``
+A prediction directory holds ``preds/<key>.npy`` for every id of the split list, where ``key``
 is the id with ``/`` replaced by ``__`` and the extension dropped. Each array is CHW float32
-(float16 accepted) in the dataset's canonical domain, neither clipped nor quantised: reflectance
-(DN / 10000) for the multispectral settings, png / 255 for the 8-bit RGB settings.
+(float16 accepted) in the dataset's canonical domain, not quantised: reflectance (DN / 10000) for
+the multispectral settings, png / 255 for the 8-bit settings.
 """
 from __future__ import annotations
 
@@ -56,6 +56,10 @@ CORPORA: dict[str, dict] = {
     "sen12mscr": dict(
         level="l1c_toa", bands=list(S2_BANDS), domain="reflectance",
         resolution=[256, 256], lineage="masked13", root=CR_DATASETS / "SEN12MS-CR"),
+    "sen12mscrts": dict(
+        level="l1c_toa", bands=list(S2_BANDS), domain="reflectance",
+        resolution=[256, 256], lineage="masked13", root=CR_DATASETS / "SEN12MS-CR-TS",
+        feature_all=True),
     "sen12mscr_rgb": dict(
         level="display8", bands=["R", "G", "B"], domain="unit_float",
         resolution=[256, 256], lineage="rgbvar", root=CR_DATASETS / "SEN12MS-CR",
@@ -72,8 +76,9 @@ CORPORA: dict[str, dict] = {
 
 #: Dataset names used on the Hub and the project page -> registry keys.
 SLUGS = {"sen12ms-cr": "sen12mscr", "sen12ms-cr-rgb": "sen12mscr_rgb",
-         "sen2-mtc-new": "sen2mtc_new", "sen2-mtc-new-rgb": "sen2mtc_new_rgb",
-         "whus2-crv": "whus2crv", "whus2-crv-rgb": "whus2crv_rgb", "t-cloud": "tcloud",
+         "sen12ms-cr-ts": "sen12mscrts", "sen2-mtc-new": "sen2mtc_new",
+         "sen2-mtc-new-rgb": "sen2mtc_new_rgb", "whus2-crv": "whus2crv",
+         "whus2-crv-rgb": "whus2crv_rgb", "t-cloud": "tcloud",
          "cuhk-cr1": "cuhk_cr1", "cuhk-cr2": "cuhk_cr2"}
 ALIASES = {"cuhk_cr": "cuhk_cr1", **SLUGS}
 
@@ -159,6 +164,9 @@ def ground_truth(corpus: str, split: str = "test", root=None, export=None,
         from geocr.config import DataCfg
         w = BM.WHUS2CRvProvider(root, split, 1, 0, DataCfg(split_dir=splits_dir))
         return lambda sid: w._to13(sid, "clear")
+    if corpus == "sen12mscrts":
+        from geocr.config import DataCfg
+        return BM.Sen12MSCRTSProvider(root, split, 1, 0, DataCfg(split_dir=splits_dir)).target
 
     def gt(sid):
         p = root / (sid.replace("s2_cloudy", "s2") if corpus == "sen12mscr" else sid)

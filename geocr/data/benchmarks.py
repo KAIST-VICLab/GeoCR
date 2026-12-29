@@ -10,6 +10,8 @@ is read, so ``eval_mask`` is all ones.
 from __future__ import annotations
 
 import os
+import re
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -129,6 +131,63 @@ class Sen12MSCRProvider(_Provider):
         t13 = torch.from_numpy(_read_tif(clear).astype(np.float32)) / 10000.0
         s1 = torch.from_numpy(_read_tif(s1p).astype(np.float32)) if s1p.is_file() else None
         return self._common(f13, t13, s1, rng)
+
+
+class Sen12MSCRTSProvider(_Provider):
+    """SEN12MS-CR-TS, held out of pretraining: 30 dated acquisitions of every patch, in the bands
+    and units of SEN12MS-CR, stored as ``<ROIs>/<roi>/{S1,S2}/<t>/*_<date>_patch_<p>.tif``. Ids are
+    ``<ROIs>__<roi>__p<patch>__t<target>__in<i-j-k>__s<s1>``, with the acquisitions t (0-29) of the
+    clear target, the K cloudy inputs and the SAR scene (``geocr.data.make_sen12mscrts_splits``).
+    ``frames_dt`` is the signed offset of each input from the target date, in days."""
+
+    KIND = "sen12mscrts"
+    PROCESSING_LEVEL = "l1c_toa"
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._folders: dict[Path, dict[int, Path]] = {}
+
+    @staticmethod
+    def parse(sid: str) -> tuple[Path, int, int, list[int], int]:
+        """Id -> ROI folder, patch, target, inputs, SAR scene."""
+        rois, roi, patch, target, inputs, s1 = sid.split("__")
+        return (Path(rois, roi), int(patch[1:]), int(target[1:]),
+                [int(t) for t in inputs[2:].split("-")], int(s1[1:]))
+
+    @staticmethod
+    def patches(folder: Path) -> dict[int, Path]:
+        """Patch number -> tif of one acquisition folder."""
+        return {int(p.stem.rsplit("_", 1)[1]): p for p in folder.glob("*.tif")}
+
+    @staticmethod
+    def acquisition_date(tif: Path) -> date:
+        return date.fromisoformat(re.search(r"\d{4}-\d{2}-\d{2}", tif.name)[0])
+
+    def tif(self, roi: Path, sensor: str, t: int, patch: int) -> Path:
+        folder = self.root / roi / sensor / str(t)
+        if folder not in self._folders:
+            self._folders[folder] = self.patches(folder)
+        if patch not in self._folders[folder]:
+            raise FileNotFoundError(f"{folder}: no tif of patch {patch}")
+        return self._folders[folder][patch]
+
+    def _s2(self, roi: Path, t: int, patch: int) -> torch.Tensor:
+        dn = _read_tif(self.tif(roi, "S2", t, patch)).astype(np.float32)
+        return torch.from_numpy(np.nan_to_num(dn)) / 10000.0
+
+    def target(self, sid: str) -> torch.Tensor:
+        roi, patch, target, _, _ = self.parse(sid)
+        return self._s2(roi, target, patch)
+
+    def _sample(self, sid: str, rng: np.random.Generator) -> dict:
+        roi, patch, target, inputs, s1 = self.parse(sid)
+        f13 = torch.stack([self._s2(roi, t, patch) for t in inputs])
+        db = _read_tif(self.tif(roi, "S1", s1, patch)).astype(np.float32)
+        out = self._common(f13, self._s2(roi, target, patch), torch.from_numpy(db), rng)
+        dates = [self.acquisition_date(self.tif(roi, "S2", t, patch)) for t in (target, *inputs)]
+        out["frames_dt"] = torch.tensor([(d - dates[0]).days for d in dates[1:]],
+                                        dtype=torch.float32)
+        return out
 
 
 class Sen2MTCNewProvider(_Provider):
@@ -319,7 +378,7 @@ class Sen2MTCNewRGBProvider(_RGBVariantProvider):
     KIND = "sen2mtc_new_rgb"
 
 
-PROVIDERS = {c.KIND: c for c in (Sen12MSCRProvider, Sen2MTCNewProvider,
+PROVIDERS = {c.KIND: c for c in (Sen12MSCRProvider, Sen12MSCRTSProvider, Sen2MTCNewProvider,
                                  Sen2MTCOldProvider, WHUS2CRvProvider,
                                  CUHKCRProvider, TCloudProvider, RICEProvider,
                                  Sen12MSCRRGBProvider, WHUS2CRvRGBProvider,

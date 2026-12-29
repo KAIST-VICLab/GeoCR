@@ -13,8 +13,8 @@ from typing import Any, Dict, List, Optional, Sequence
 from omegaconf import MISSING, DictConfig, OmegaConf
 
 #: ``cr_corpus`` is the pretraining mixture; the others are single-benchmark provider kinds.
-SOURCES = ("cr_corpus", "sen12mscr", "sen2mtc_new", "whus2crv", "cuhk_cr", "tcloud",
-           "sen12mscr_rgb", "whus2crv_rgb", "sen2mtc_new_rgb")
+SOURCES = ("cr_corpus", "sen12mscr", "sen12mscrts", "sen2mtc_new", "whus2crv", "cuhk_cr",
+           "tcloud", "sen12mscr_rgb", "whus2crv_rgb", "sen2mtc_new_rgb")
 #: Sources without non-RGB bands: they train with ``model.nonrgb_enabled=false``.
 RGB_ONLY_SOURCES = ("tcloud", "sen12mscr_rgb", "whus2crv_rgb", "sen2mtc_new_rgb")
 
@@ -26,8 +26,8 @@ class DataCfg:
     #: cr_corpus only: member name -> root, and member name -> sampling weight (normalised).
     corpus_roots: Dict[str, str] = field(default_factory=dict)
     corpus_weights: Dict[str, float] = field(default_factory=dict)
-    split_dir: str = "splits"            # {train,val,trainval,test}.txt, relative to each root
-    train_split: str = "train"           # list to train on; "trainval" for LoRA
+    split_dir: str = "splits"            # folder of the split lists, relative to each root
+    train_split: str = "train"           # list to train on
     resolution: int = 256
     k_choices: List[int] = field(default_factory=lambda: [1, 2, 3])
     k_probs: List[float] = field(default_factory=lambda: [0.34, 0.33, 0.33])
@@ -66,6 +66,9 @@ class ModelCfg:
     #: the projections, modulations, time_in, obs_embed and null_token stay frozen.
     lora_rank: int = 0
     lora_alpha: float = 16.0
+    #: Acquisition-time conditioning: modulate each cloudy observation by its signed offset in
+    #: days from the target date. Only the sen12mscrts provider returns these offsets.
+    acquisition_time: bool = False
 
 
 @dataclass
@@ -173,6 +176,8 @@ def _validate(cfg: RunCfg, origin: str) -> None:
         bad("model.lora_alpha must be > 0 when lora_rank > 0")
     if m.lora_rank > 0 and not (t.init_from or m.klein_path):
         bad("model.lora_rank > 0 needs train.init_from or model.klein_path")
+    if m.acquisition_time and d.source != "sen12mscrts":
+        bad(f"model.acquisition_time needs data.source='sen12mscrts', not {d.source!r}")
 
     if f.time_scheme != "logit_normal":
         bad(f"flow.time_scheme={f.time_scheme!r}; only 'logit_normal' is supported")
@@ -214,7 +219,7 @@ def _validate(cfg: RunCfg, origin: str) -> None:
     elif d.corpus_roots or d.corpus_weights:
         bad(f"data.corpus_* is only used by source=cr_corpus, not {d.source!r}")
     elif m.nonrgb_enabled:
-        # Adaptation encodes a dataset with the stem that pretraining used for it.
+        # Adaptation uses the stem that pretraining used for the same bands and radiometry.
         from geocr.data.cr_corpus import stem_key_for_source
         need = stem_key_for_source(d.source)
         if need and need not in keys:

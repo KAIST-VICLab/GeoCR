@@ -11,7 +11,7 @@ import torch
 from geocr.eval.score import (CORPORA, HEADLINE, SLUGS, eval_ids, ground_truth, load_pred,
                               read_split, resolve_corpus, score, sha256_file, sid_flat)
 
-METRICS = ("fid", "dists", "kid", "dino", "lpips", "ssim", "psnr")
+METRICS = ("fid", "dists", "kid", "dino", "lpips", "ssim", "psnr", "sam")
 FEATURE_METRICS = ("fid", "dists", "kid", "dino", "lpips")
 
 
@@ -22,10 +22,12 @@ def main(argv=None) -> int:
                     help="one of " + ", ".join(SLUGS) + " (keys such as sen12mscr also work)")
     ap.add_argument("--pred", required=True, type=Path,
                     help="prediction directory holding preds/<id>.npy")
-    ap.add_argument("--metrics", default=",".join(METRICS), help="comma-separated (default: all)")
+    ap.add_argument("--split", default="test", help="name of the split list")
+    ap.add_argument("--metrics", help=f"comma-separated subset of {','.join(METRICS)} "
+                                      "(default: all; sam is defined for the 13-band datasets)")
     ap.add_argument("--root", type=Path, help="dataset root (default: $CR_DATASETS/<dataset dir>)")
     ap.add_argument("--splits-dir", default="splits",
-                    help="directory of test.txt, relative to the root or absolute")
+                    help="directory of the split lists, relative to the root or absolute")
     ap.add_argument("--export", default=os.environ.get("CR_EXPORTS"),
                     help="root of the 8-bit RGB exports (default: $CR_EXPORTS); "
                          "required for the *-rgb datasets")
@@ -40,29 +42,31 @@ def main(argv=None) -> int:
     corpus = resolve_corpus(a.dataset)
     if corpus not in CORPORA:
         ap.error(f"unknown dataset {a.dataset!r}")
-    metrics = [m.strip().lower() for m in a.metrics.split(",") if m.strip()]
-    if not metrics or set(metrics) - set(METRICS):
-        ap.error(f"--metrics must be a subset of {','.join(METRICS)}")
+    cfg = CORPORA[corpus]
+    allowed = [m for m in METRICS if m != "sam" or cfg["lineage"] == "masked13"]
+    metrics = [m.strip().lower() for m in a.metrics.split(",") if m.strip()] if a.metrics else allowed
+    if not metrics or set(metrics) - set(allowed):
+        ap.error(f"--metrics must be a subset of {','.join(allowed)}")
     if "dino" in metrics and not a.dino_weights:
         ap.error("dino needs --dino-weights (DINOv3 ViT-L/16 SAT-493M), or drop it from --metrics")
 
-    cfg = CORPORA[corpus]
     root = a.root or cfg["root"]
-    ids = eval_ids(a.pred, read_split(root, "test", a.splits_dir), cfg)
-    gt = ground_truth(corpus, "test", root, a.export, a.splits_dir)
+    ids = eval_ids(a.pred, read_split(root, a.split, a.splits_dir), cfg)
+    gt = ground_truth(corpus, a.split, root, a.export, a.splits_dir)
     # the sen2mtc metrics and RGB views never read the NIR plane
     allow = cfg["lineage"] == "sen2mtc"
     res = dict(dataset=next(k for k, v in SLUGS.items() if v == corpus), corpus=corpus,
-               pred=str(a.pred), split_sha256=sha256_file(Path(root) / a.splits_dir / "test.txt"),
-               n=len(ids))
+               pred=str(a.pred), split=a.split,
+               split_sha256=sha256_file(Path(root) / a.splits_dir / f"{a.split}.txt"), n=len(ids))
     vals = {}
-    if {"psnr", "ssim"} & set(metrics):
+    if {"psnr", "ssim", "sam"} & set(metrics):
         detail = score(a.pred, cfg, ids, gt, allow)
         vals["psnr"], vals["ssim"] = (detail[k] for k in HEADLINE[cfg["lineage"]])
+        vals["sam"] = detail.get("sam_all")
         res["detail"] = detail
     if set(FEATURE_METRICS) & set(metrics):
         from geocr.eval.perceptual import feature_ids, perceptual, to_rgb01
-        fids = feature_ids(ids)
+        fids = ids if cfg.get("feature_all") else feature_ids(ids)
         lin = cfg["lineage"]
         gv = torch.stack([to_rgb01(gt(s), lin) for s in fids])
         pv = torch.stack([to_rgb01(load_pred(a.pred, sid_flat(s), cfg, allow), lin) for s in fids])

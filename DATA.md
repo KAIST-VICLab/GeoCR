@@ -1,10 +1,11 @@
 # Data
 
 GeoCR is pretrained on the training splits of ten cloud removal datasets (883,331 cloud-free targets)
-and evaluated on six of them, plus RGB-only versions of SEN12MS-CR, Sen2_MTC_New and WHUS2-CRv
-(paper Section 4.1 and Appendix F). This repository does not redistribute any imagery: download each
-dataset from its distributor, arrange it as below, and install the frozen split lists from
-[`splits/`](splits/). Use of each dataset is subject to its distributor's terms.
+and evaluated on six of them, plus RGB-only versions of SEN12MS-CR, Sen2_MTC_New and WHUS2-CRv, and
+on SEN12MS-CR-TS, which is held out from pretraining (paper Sections 4.1 and 4.4 and Appendix H).
+This repository does not redistribute any imagery: download each dataset from its distributor,
+arrange it as below, and install the frozen split lists from [`splits/`](splits/). Use of each
+dataset is subject to its distributor's terms.
 
 | Dataset | Imagery | Used for | Download | Terms stated by the distributor |
 |---|---|---|---|---|
@@ -16,6 +17,7 @@ dataset from its distributor, arrange it as below, and install the frozen split 
 | T-CLOUD | Landsat-8 | pretraining, evaluation | [Baidu Netdisk](https://pan.baidu.com/s/1LtkcdxMbJQTgEr-JvTM1Ug) (code `t63d`) | none stated |
 | RICE1, RICE2 | Google Earth, Landsat-8 | pretraining | [Google Drive](https://drive.google.com/file/d/1CricZtIj28BGFvkD_x-W8fSexPiDtgHk/view?usp=share_link), [Baidu Netdisk](https://pan.baidu.com/s/1h6SFWSnzH7GQJoM2UxO_ng) | none stated |
 | CUHK-CR1, CUHK-CR2 | Jilin-1 KF01B | pretraining, evaluation | [Hugging Face](https://huggingface.co/littlebeen/DE), [Baidu Netdisk](https://pan.baidu.com/s/12yNH5eowjGA1fFM5sXUzBw) (code `bean`) | none stated |
+| SEN12MS-CR-TS | Sentinel-2 + Sentinel-1 | held-out evaluation, few-shot LoRA | mediaTUM [train](https://mediatum.ub.tum.de/1639953), [test](https://mediatum.ub.tum.de/1659251) | see the mediaTUM pages |
 
 ## Directory layout
 
@@ -31,8 +33,9 @@ $CR_DATASETS/
 ├── T-CLOUD/               {train,test}/{cloud,reference}/<n>.png, splits/
 ├── RICE/RICE1/            {cloud,label}/<n>.png, splits/
 ├── RICE/RICE2/            {cloud,label,mask}/<n>.png, splits/
-└── C-CUHK/                CUHK-CR1/, CUHK-CR2/ ({train,test}/{cloud,label}/<n>.png, splits/),
-                           nir/{CUHK-CR1,CUHK-CR2}/
+├── C-CUHK/                CUHK-CR1/, CUHK-CR2/ ({train,test}/{cloud,label}/<n>.png, splits/),
+│                          nir/{CUHK-CR1,CUHK-CR2}/
+└── SEN12MS-CR-TS/         ROIs{1158,1868,1970,2017}/<roi>/{S1,S2}/{0..29}/*.tif, splits/
 $CR_EXPORTS/
 ├── sen12mscr_rgb/, whus2crv_rgb/, sen2mtc_new_rgb/   RGB-only datasets: <split>/{cloudy,clear}/*.png
 └── tcloud/, cuhk_cr1/, cuhk_cr2/                     8-bit copies read by some comparison methods
@@ -184,6 +187,37 @@ LANG=C.UTF-8 bsdtar -xf C-CUHK.rar
 mv "C-CUHK - 副本" "$CR_DATASETS/C-CUHK"
 ```
 
+### SEN12MS-CR-TS
+
+Patrick Ebel, Yajin Xu, Michael Schmitt, and Xiao Xiang Zhu. SEN12MS-CR-TS: A remote-sensing data set
+for multimodal multitemporal cloud removal. *IEEE Transactions on Geoscience and Remote Sensing*,
+60:1–14, 2022.
+
+- **Download:** mediaTUM [train split](https://mediatum.ub.tum.de/1639953) (536 GB) and
+  [test split](https://mediatum.ub.tum.de/1659251) (162 GB): one archive per sensor and region,
+  `{s1,s2}_{africa,america,asiaEast,asiaWest,europa}[_test].tar.gz`.
+- **Terms:** see the mediaTUM pages.
+- **Preparation:** extract the archives into one tree without their top folder. Each of the 53 regions
+  of interest (13 for testing) holds 30 Sentinel-1/Sentinel-2 acquisitions. The evaluation needs the
+  test split; the few-shot adaptation also needs the train split.
+
+```bash
+mkdir -p "$CR_DATASETS/SEN12MS-CR-TS"
+RSYNC_PASSWORD=m1659251 rsync -P "rsync://m1659251@dataserv.ub.tum.de/m1659251/*.tar.gz" .   # test
+RSYNC_PASSWORD=m1639953 rsync -P "rsync://m1639953@dataserv.ub.tum.de/m1639953/*.tar.gz" .   # train
+for f in {s1,s2}_*.tar.gz; do tar -xzf "$f" -C "$CR_DATASETS/SEN12MS-CR-TS" --strip-components=1; done
+```
+
+- **Sequences:** under the *near3* protocol (Section 4.4), each sample uses the three cloudy
+  acquisitions closest to the clear target date, excluding the target itself. `test.txt` lists the
+  3,425 test samples; `test_k1.txt` to `test_k6.txt` hold the K closest acquisitions of every second
+  one of them (1,713 samples). The sequences for few-shot adaptation come from the official training
+  regions only and are drawn from the extracted train split:
+
+```bash
+python -m geocr.data.make_sen12mscrts_splits train --root "$CR_DATASETS/SEN12MS-CR-TS"   # train_100, train_1000, val
+```
+
 ## Split lists
 
 When the datasets are in place, copy the frozen lists next to them (from the repository root):
@@ -215,7 +249,7 @@ python -m geocr.data.exporters.export_display8 --out "$CR_EXPORTS" --aliases
 
 ## Preprocessing
 
-The data loaders apply the preprocessing of Appendix F; no manual step is needed.
+The data loaders apply the preprocessing of Appendix H; no manual step is needed.
 
 - Sentinel-2 digital numbers are converted to reflectance ρ = DN/10⁴ and normalized as
   2 clip(ρ, 0, 1) − 1. Eight-bit imagery is normalized as 2u/255 − 1. SAR in dB is clipped to
@@ -228,7 +262,7 @@ The data loaders apply the preprocessing of Appendix F; no manual step is needed
 
 ## Split checks
 
-As stated in Appendix F:
+As stated in Appendix H:
 
 > We use exact region-of-interest (ROI) identifiers for SEN12MS-CR, correct scene assignments in
 > WHUS2-CRv, and exclude 104 Sen2_MTC_Old samples that overlap Sen2_MTC_New test tiles. CUHK-CR1
@@ -247,7 +281,7 @@ All lists and their checksums are described in [`splits/README.md`](splits/READM
 
 ## Pretraining mixture
 
-Table 11 of the paper. Bands describe optical targets; K is the number of cloudy observations. Mix
+Table 19 of the paper. Bands describe optical targets; K is the number of cloudy observations. Mix
 denotes the source sampling probability.
 
 | Source | Optical representation | SAR | K | Mix (%) | Training targets |
@@ -266,7 +300,7 @@ denotes the source sampling probability.
 
 ## Evaluation settings
 
-Table 12 of the paper. N<sub>test</sub> is the size of each evaluated test split; CUHK-CR1 counts
+Table 20 of the paper. N<sub>test</sub> is the size of each evaluated test split; CUHK-CR1 counts
 reflect the duplicate exclusions above.
 
 | Setting | PSNR/SSIM bands | N<sub>test</sub> |
@@ -280,3 +314,5 @@ reflect the duplicate exclusions above.
 | SEN12MS-CR, RGB-only | RGB | 7,899 |
 | Sen2_MTC_New, RGB-only | RGB | 687 |
 | WHUS2-CRv, RGB-only | RGB | 3,746 |
+
+On SEN12MS-CR-TS (Section 4.4), PSNR, SSIM and SAM use all 13 bands, and LPIPS and DISTS use RGB views.

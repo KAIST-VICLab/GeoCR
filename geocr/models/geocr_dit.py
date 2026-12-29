@@ -5,9 +5,14 @@ checkpoint uses the opposite convention, so ``time_in`` receives ``1 - t`` and t
 ``img_in`` projects the noisy target ``[z_rgb | z_non]``; cloudy optical observations use the same
 tensor (``cond_cloud``) and SAR its own ``cond_sar`` on the ``z_rgb`` slot. Padded slots and
 unconditional samples are replaced by a learned null token.
+
+With acquisition-time conditioning (``add_acquisition_time``) the tokens of cloudy observation j are
+modulated by ``time_in(1 - t) + dt_in(dt_j)``, where ``dt_j`` is its signed offset in days from the
+target date. All other tokens keep ``time_in(1 - t)``.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import torch
@@ -18,6 +23,8 @@ from geocr.models import flux2 as F2
 from geocr.models.obs_embed import MOD_NULL, MOD_SAR, ObsEmbedder
 
 _KLEIN_GEOM = dict(hidden_size=3072, num_heads=24, depth=5, depth_single_blocks=20)
+#: Sinusoidal embedding of an offset in days, with periods from 8 to about 7,580 days.
+_DT_EMBED = dict(dim=256, max_period=1000, time_factor=2 * math.pi / 8)
 
 
 @dataclass
@@ -34,7 +41,7 @@ class GeoCRParams:
 
 
 class GeoCRDiT(nn.Module):
-    """``forward(z_t, t, obs_lat, obs_mod, uncond) -> v`` with v matching ``u* = z1 - eps``."""
+    """``forward(z_t, t, obs_lat, obs_mod, uncond, obs_dt) -> v`` with v matching ``u* = z1 - eps``."""
 
     def __init__(self, params: GeoCRParams | None = None):
         super().__init__()
@@ -61,6 +68,7 @@ class GeoCRDiT(nn.Module):
         self.double_stream_modulation_txt = F2.Modulation(h, double=True, disable_bias=True)
         self.single_stream_modulation = F2.Modulation(h, double=False, disable_bias=True)
         self.final_layer = F2.LastLayer(h, p.target_channels)
+        self.dt_in: F2.MLPEmbedder | None = None             # set by add_acquisition_time
         self._pe_cache: dict = {}
         self._pe_cache_ids: dict = {}
 
@@ -68,6 +76,14 @@ class GeoCRDiT(nn.Module):
     def cond_cloud(self) -> nn.Linear:
         """Cloudy optical conditions share the target projection: one tensor, one state-dict key."""
         return self.img_in
+
+    def add_acquisition_time(self) -> None:
+        """Add ``dt_in``. Its output layer starts at zero, so the model function does not change.
+        ``inject_lora`` freezes every existing parameter: call it first if ``dt_in`` is to train."""
+        w = self.time_in.in_layer.weight
+        self.dt_in = F2.MLPEmbedder(in_dim=_DT_EMBED["dim"], hidden_dim=self.params.hidden_size,
+                                    disable_bias=True).to(w)
+        nn.init.zeros_(self.dt_in.out_layer.weight)
 
     @staticmethod
     def tokenize(z: Tensor) -> Tensor:
@@ -113,10 +129,26 @@ class GeoCRDiT(nn.Module):
             self._pe_cache[key] = self.pe_embedder(ids)
         return self._pe_cache[key]
 
+    @staticmethod
+    def _modulate(modulation: F2.Modulation, vec: Tensor, dt_emb: Tensor | None, n_lead: int,
+                  n_tok: int):
+        """``modulation(vec)`` for every token of a stream. With ``dt_emb [B,K,h]``, the K blocks of
+        ``n_tok`` tokens that follow the first ``n_lead`` get ``modulation(vec + dt_emb[:, j])``."""
+        mods = modulation(vec)
+        if dt_emb is None:
+            return mods
+        obs_mods = modulation(vec[:, None] + dt_emb)
+
+        def per_token(lead: Tensor, obs: Tensor) -> Tensor:
+            return torch.cat([lead.expand(-1, n_lead, -1), obs.repeat_interleave(n_tok, dim=1)], dim=1)
+
+        return tuple(None if m is None else tuple(map(per_token, m, o)) for m, o in zip(mods, obs_mods))
+
     def forward(self, z_t: Tensor, t: Tensor, obs_lat: Tensor, obs_mod: Tensor,
-                uncond: Tensor | None = None) -> Tensor:
+                uncond: Tensor | None = None, obs_dt: Tensor | None = None) -> Tensor:
         """``z_t [B,256,gh,gw]``, ``t [B]`` (0 = noise, 1 = data), ``obs_lat [B,S,256,gh,gw]``,
-        ``obs_mod [B,S]`` (``MOD_NULL`` = padded), ``uncond [B]`` bool -> velocity ``[B,256,gh,gw]``."""
+        ``obs_mod [B,S]`` (``MOD_NULL`` = padded), ``uncond [B]`` bool, ``obs_dt [B,S]`` signed days
+        from the target date (read only with ``dt_in``) -> velocity ``[B,256,gh,gw]``."""
         b, _c, gh, gw = z_t.shape
         dev = z_t.device
         vec = self.time_in(F2.timestep_embedding(1.0 - t, 256))     # Klein's time convention
@@ -154,14 +186,22 @@ class GeoCRDiT(nn.Module):
             pe_cond = self._pe_null(b, dev)
         n_cond = cond.shape[1]
 
-        mod_img = self.double_stream_modulation_img(vec)
+        dt_emb = None
+        if self.dt_in is not None and opt_toks:
+            if obs_dt is None:
+                raise ValueError("acquisition-time conditioning needs obs_dt")
+            opt = [j for j, sar in enumerate(is_sar) if not sar]
+            dt_emb = self.dt_in(F2.timestep_embedding(obs_dt[:, opt].flatten(), **_DT_EMBED))
+            dt_emb = dt_emb.unflatten(0, (b, len(opt))) * ~dead_all[:, opt, None]
+
+        mod_img = self._modulate(self.double_stream_modulation_img, vec, dt_emb, n_tgt, n_tgt)
         mod_txt = self.double_stream_modulation_txt(vec)
         for blk in self.double_blocks:
             img, cond = blk(img, cond, pe_img, pe_cond, mod_img, mod_txt)
 
         x = torch.cat((cond, img), dim=1)
         pe = torch.cat((pe_cond, pe_img), dim=2)
-        mod_s = self.single_stream_modulation(vec)[0]
+        mod_s = self._modulate(self.single_stream_modulation, vec, dt_emb, n_cond + n_tgt, n_tgt)[0]
         for blk in self.single_blocks:
             x = blk(x, pe, mod_s, n_cond)
         tgt = x[:, n_cond:n_cond + n_tgt]

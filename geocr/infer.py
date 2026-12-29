@@ -41,13 +41,16 @@ PRETRAIN_SPLIT = "pretraining mixture"
 CR_DATASETS = Path(os.environ.get("CR_DATASETS", "CR_datasets"))
 
 _RGB, _RGBN = ["R", "G", "B"], ["R", "G", "B", "NIR"]
-#: Dataset -> Hub slug, provider kind, pretraining-mixture member (band family and stem),
-#: processing level, output bands, resolution, and directory under $CR_DATASETS.
+#: Dataset -> Hub slug, provider kind, pretraining-mixture member whose band family and stem it
+#: uses, processing level, output bands, resolution, and directory under $CR_DATASETS.
 REGISTRY: dict[str, dict] = {
     "sen12mscr": dict(slug="sen12ms-cr", kind="sen12mscr", member="sen12mscr", level="l1c_toa",
                       bands=list(S2_BANDS), resolution=256, root="SEN12MS-CR"),
     "sen12mscr_rgb": dict(slug="sen12ms-cr-rgb", kind="sen12mscr_rgb", member=None,
                           level="display8", bands=_RGB, resolution=256, root="SEN12MS-CR"),
+    "sen12mscrts": dict(slug="sen12ms-cr-ts", kind="sen12mscrts", member="sen12mscr",
+                        level="l1c_toa", bands=list(S2_BANDS), resolution=256,
+                        root="SEN12MS-CR-TS"),
     "sen2mtc_new": dict(slug="sen2-mtc-new", kind="sen2mtc_new", member="sen2mtc_new",
                         level="boa", bands=_RGBN, resolution=256, root="Sen2_MTC_New"),
     "sen2mtc_new_rgb": dict(slug="sen2-mtc-new-rgb", kind="sen2mtc_new_rgb", member=None,
@@ -136,14 +139,14 @@ def to_dump_array(entry: dict, rgb_refl: Tensor,
 def dump_corpus(model, codec, provider, sids: list[str], entry: dict, out_dir: Path, *,
                 batch_size: int, device) -> dict:
     """Write ``<out_dir>/preds/<sid_stem>.npy`` for every id. Each batch is cut to the band family
-    and encoded with the stem the pretraining used for this dataset."""
+    and encoded with the stem of the mixture member ``entry["member"]``."""
     preds = out_dir / "preds"
     preds.mkdir(parents=True, exist_ok=True)
     norms = Norms()
     member = entry["member"]
     fam, stem = (FAMILY[member], STEM_KEY[member]) if member else ("none", None)
     dtype = np.float16 if len(entry["bands"]) == 13 and len(sids) >= 5000 else np.float32
-    rng = np.random.default_rng(0)        # feeds only the provider's SAR-drop and null draws (off)
+    rng = np.random.default_rng(0)        # SAR-drop and null draws (probability 0 or 1)
     k, sar_used, predicted = None, False, None
     for i in range(0, len(sids), batch_size):
         chunk = sids[i:i + batch_size]
@@ -155,7 +158,7 @@ def dump_corpus(model, codec, provider, sids: list[str], entry: dict, out_dir: P
         batch = _to_device(batch, device)
         obs = assemble_obs(codec, batch)
         shape = encode_target(codec, batch).shape        # only the latent shape is used
-        fn = lambda z, t: model(z, t, obs["obs_lat"], obs["obs_mod"])
+        fn = lambda z, t: model(z, t, **obs)
         z_hat = euler_sample(fn, shape, NFE, device, z0=_sample_noise(chunk, shape, EVAL_SEED))
         rgb, nonrgb = codec.decode_optical(z_hat, stem=stem or 10)
         nonrgb_refl = norms.s2.nonrgb_to_refl(nonrgb) if fam in ("nonrgb10", "nir1") else None
@@ -181,8 +184,13 @@ def _weights_dir(spec: str, lora_slug: str | None) -> Path:
     return Path(snapshot_download(spec, allow_patterns=patterns))
 
 
+def _adapter_keys(state: dict) -> set[str]:
+    """Tensors trained by adaptation: LoRA and, when used, acquisition-time conditioning."""
+    return {k for k in state if k.endswith(("lora_A", "lora_B")) or k.startswith("dt_in.")}
+
+
 def _read_adapter(path: Path) -> dict:
-    """LoRA tensors, rank, alpha, training data and training split list of an adapter directory
+    """Tensors, rank, alpha, training data and training split list of an adapter directory
     (``adapter_model.safetensors`` + ``adapter_config.json``) or of a ``geocr.train`` checkpoint."""
     if path.is_dir():
         from safetensors.torch import load_file
@@ -192,14 +200,14 @@ def _read_adapter(path: Path) -> dict:
                     train_split="trainval")
     ck = torch.load(path, map_location="cpu", mmap=True)
     cfg = ck["config"]
-    return dict(state={k: v for k, v in ck["model"].items() if k.endswith(("lora_A", "lora_B"))},
+    return dict(state={k: ck["model"][k] for k in _adapter_keys(ck["model"])},
                 rank=cfg["model"]["lora_rank"], alpha=cfg["model"]["lora_alpha"],
                 trained_on=cfg["data"]["source"], train_split=cfg["data"]["train_split"])
 
 
 def load_model(weights: Path, adapter: dict | None, device):
     """GeoCR (w/o FT) from ``weights``; with ``adapter``, GeoCR (LoRA). The adapter must supply
-    exactly the LoRA tensors of the wrapped model."""
+    exactly the tensors that adaptation adds to the model."""
     cfg = RunCfg(model=ModelCfg(
         ae_path=str(weights / "vae" / "ae.safetensors"),
         stems_path=str(weights / "stems" / "stems.safetensors"), nonrgb_stems=list(NONRGB_STEMS)))
@@ -207,9 +215,11 @@ def load_model(weights: Path, adapter: dict | None, device):
     model.load_state_dict(load_weights(weights / "transformer"))
     if adapter is not None:
         inject_lora(model, adapter["rank"], adapter["alpha"])
-        want = {k for k in model.state_dict() if k.endswith(("lora_A", "lora_B"))}
+        if any(k.startswith("dt_in.") for k in adapter["state"]):
+            model.add_acquisition_time()
+        want = _adapter_keys(model.state_dict())
         if set(adapter["state"]) != want:
-            raise SystemExit(f"adapter holds {len(adapter['state'])} LoRA tensors; the model "
+            raise SystemExit(f"adapter holds {len(adapter['state'])} tensors; the model "
                              f"expects these {len(want)}: {sorted(want)[:2]}...")
         model.load_state_dict(adapter["state"], strict=False)
     return model.eval(), codec
@@ -220,7 +230,8 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", required=True, choices=sorted(NAMES), metavar="DATASET",
                     help="one of " + ", ".join(e["slug"] for e in REGISTRY.values()))
-    ap.add_argument("--split", default="test")
+    ap.add_argument("--split", default="test", help="name of the split list")
+    ap.add_argument("--no-sar", action="store_true", help="withhold the SAR scene")
     ap.add_argument("--weights", default=REPO,
                     help=f"Hugging Face repo id (default {REPO}) or a local directory with its "
                          "layout: transformer/, vae/, stems/, lora/<dataset>/")
@@ -240,7 +251,7 @@ def main() -> None:
     if (args.out / "manifest.json").exists():
         raise SystemExit(f"{args.out} already holds a finished run")
     data = DataCfg(source=entry["kind"], root=str(root), resolution=entry["resolution"],
-                   s1_drop=0.0, p_uncond=0.0)
+                   s1_drop=1.0 if args.no_sar else 0.0, p_uncond=0.0)
     provider = PROVIDERS[entry["kind"]](root, args.split, batch_size=1, seed=0, cfg=data)
     lora_slug = REGISTRY[NAMES[args.lora]]["slug"] if args.lora in NAMES else None
     weights = _weights_dir(args.weights, lora_slug)
@@ -250,13 +261,6 @@ def main() -> None:
         if adapter["trained_on"] not in (key, entry["kind"]):
             raise SystemExit(f"the adapter was trained on {adapter['trained_on']!r}, "
                              f"not on {args.dataset!r}")
-    device = torch.device(args.device)
-    model, codec = load_model(weights, adapter, device)
-    row = "no-ft" if adapter is None else "lora"
-    print(f"[infer] {key} geocr-{row} n={len(provider.ids)} device={device}", flush=True)
-    stats = dump_corpus(model, codec, provider, provider.ids, entry, args.out,
-                        batch_size=args.batch_size, device=device)
-
     split_list = root / data.split_dir / f"{args.split}.txt"
     train_sha, n_train = PRETRAIN_SPLIT, None
     if adapter is not None:
@@ -264,6 +268,13 @@ def main() -> None:
         train_sha = sha256_file(train_list)
         n_train = sum(1 for ln in train_list.read_text().splitlines()
                       if ln.strip() and not ln.lstrip().startswith("#"))
+    device = torch.device(args.device)
+    model, codec = load_model(weights, adapter, device)
+    row = "wo-ft" if adapter is None else "lora"
+    print(f"[infer] {key} geocr-{row} n={len(provider.ids)} device={device}", flush=True)
+    stats = dump_corpus(model, codec, provider, provider.ids, entry, args.out,
+                        batch_size=args.batch_size, device=device)
+
     res = entry["resolution"]
     man = {
         "corpus": key, "split": args.split, "split_list": str(split_list),
@@ -286,7 +297,8 @@ def main() -> None:
     }
     (args.out / "manifest.json").write_text(json.dumps(man, indent=2, sort_keys=True) + "\n")
     print(f"[done] {stats['n_written']} predictions -> {args.out}\n"
-          f"       score: python -m geocr.eval --dataset {entry['slug']} --pred {args.out}")
+          f"       score: python -m geocr.eval --dataset {entry['slug']} --pred {args.out}"
+          + (f" --split {args.split}" if args.split != "test" else ""))
 
 
 if __name__ == "__main__":

@@ -50,6 +50,23 @@ configuration that `infer.sh` passes to `dump_geocr.py --load_config`. Outputs g
 `dumps/<corpus>/test/<method>/<run_id>/`. Score the predictions as described in
 [../README.md](../README.md).
 
+## Released checkpoints on SEN12MS-CR-TS
+
+The held-out evaluation (Tables 5 and 10 of the paper) uses the checkpoints released by the UnCRtainTS authors, trained
+on the full SEN12MS-CR-TS training split: U-TAE (`utae`), UnCRtainTS (`diagonal_1`) and UnCRtainTS, no SAR (`noSAR_1`).
+Download them from the link in the [upstream README](https://github.com/PatrickTUM/UnCRtainTS#usage) into `$CKPTS`, so
+that `$CKPTS/<name>/` holds `conf.json` and `model.pth.tar`. From the directory that contains `GeoCR/`:
+
+```bash
+split=test                                              # test_k<K> for Table 10
+for name in utae diagonal_1 noSAR_1; do
+  PYTHONPATH=GeoCR python GeoCR/baselines/uncrtaints/infer_released.py --repo "$REPO" --split $split \
+    --checkpoints "$CKPTS" --name $name --out outputs/sen12ms-cr-ts/$name-$split
+  PYTHONPATH=GeoCR python -m geocr.eval --dataset sen12ms-cr-ts --split $split \
+    --pred outputs/sen12ms-cr-ts/$name-$split --metrics psnr,ssim,sam,lpips,dists
+done
+```
+
 ## Configurations and weights
 
 | Dataset | Config | Weights in [`JeonghyeokDo/GeoCR`](https://huggingface.co/JeonghyeokDo/GeoCR) |
