@@ -23,14 +23,14 @@ from geocr.config import RunCfg, load_config, resolve_and_freeze
 from geocr.data.benchmarks import PROVIDERS
 from geocr.data.cr_corpus import (NIR_POS, CRCorpus, apply_family_slice, family_for_source,
                                   stem_key_for_source)
-from geocr.flows.rectified import euler_sample, flow_loss, interpolate, sample_t
+from geocr.flows.flow_matching import euler_sample, flow_loss, interpolate, sample_t
 from geocr.lora import inject_lora
 from geocr.metrics.lineages import tcloud_metrics
-from geocr.metrics.masked import masked_metrics, strip_ms_scope
+from geocr.metrics.masked import masked_metrics, strip_nonrgb_scope
 from geocr.metrics.sen2mtc import sen2mtc_metrics
 from geocr.models.flux2_ae import Flux2AE
 from geocr.models.geocr_dit import GeoCRDiT, GeoCRParams
-from geocr.models.s2_codec import DualS2Codec
+from geocr.models.joint_codec import JointLatentCodec
 from geocr.normalize import RGB_IDX, Norms
 from geocr.obs_pack import assemble_obs, encode_target
 
@@ -71,11 +71,12 @@ class Ema:
                 self.shadow[k].lerp_(v.detach().float(), 1.0 - d)
 
 
-def build_model(cfg: RunCfg, device) -> tuple[GeoCRDiT, DualS2Codec]:
+def build_model(cfg: RunCfg, device) -> tuple[GeoCRDiT, JointLatentCodec]:
     """The DiT (Klein-initialised when ``model.klein_path`` is set) and the frozen codec."""
     m = cfg.model
     ae = Flux2AE.from_pretrained(m.ae_path, device=device)
-    codec = DualS2Codec(ae, ms_enabled=m.ms_enabled, ms_stems=tuple(m.ms_stems)).to(device)
+    codec = JointLatentCodec(ae, nonrgb_enabled=m.nonrgb_enabled,
+                             nonrgb_stems=tuple(m.nonrgb_stems)).to(device)
     if m.stems_path:
         codec.load_stems(m.stems_path)
     codec.requires_grad_(False)
@@ -146,26 +147,26 @@ def _step_loss(model, codec, batch, cfg: RunCfg, device, gen):
     t = sample_t(z1.shape[0], device, generator=gen,
                  scheme=cfg.flow.time_scheme, shift=cfg.flow.shift)
     eps = torch.randn(z1.shape, device=device, generator=gen)
-    if not codec.ms_enabled or batch["target_ms"].shape[1] == 0:
-        # z1's z_ms half is zero here; keep it zero at every t instead of feeding pure noise
+    if not codec.nonrgb_enabled or batch["target_nonrgb"].shape[1] == 0:
+        # z1's z_non half is zero here; keep it zero at every t instead of feeding pure noise
         eps[:, 128:] = 0
     z_t, u_star = interpolate(z1, eps, t)
     v = model(z_t, t, obs["obs_lat"], obs["obs_mod"], uncond=batch["uncond"])
-    # ms_loss_w = 0 for mixture members without a multispectral target
+    # nonrgb_loss_w = 0 for mixture members without a non-RGB target
     loss, parts = flow_loss(v, u_star,
-                            cfg.loss.ms_weight * float(batch.get("ms_loss_w", 1.0)))
-    parts.update({"z_rgb_std": z1[:, :128].std(), "z_ms_std": z1[:, 128:].std(),
+                            cfg.loss.nonrgb_weight * float(batch.get("nonrgb_loss_w", 1.0)))
+    parts.update({"z_rgb_std": z1[:, :128].std(), "z_non_std": z1[:, 128:].std(),
                   "ustar_rgb_rms": u_star[:, :128].pow(2).mean().sqrt(),
-                  "ustar_ms_rms": u_star[:, 128:].pow(2).mean().sqrt()})
+                  "ustar_nonrgb_rms": u_star[:, 128:].pow(2).mean().sqrt()})
     return loss, parts
 
 
-def _pad_ms10(ms_refl):
+def _pad_nonrgb(nonrgb_refl):
     """A one-band (NIR) decode placed at B8 of a zero 10-band block; the flag marks it partial."""
-    if ms_refl.shape[1] == 10:
-        return ms_refl, False
-    out = ms_refl.new_zeros(ms_refl.shape[0], 10, *ms_refl.shape[2:])
-    out[:, NIR_POS] = ms_refl[:, 0]
+    if nonrgb_refl.shape[1] == 10:
+        return nonrgb_refl, False
+    out = nonrgb_refl.new_zeros(nonrgb_refl.shape[0], 10, *nonrgb_refl.shape[2:])
+    out[:, NIR_POS] = nonrgb_refl[:, 0]
     return out, True
 
 
@@ -197,19 +198,19 @@ def validate(model, codec, load_val, cfg: RunCfg, device, load_metric_batch=None
     norms = Norms()
     src = cfg.data.source
     stem = 10
-    if cfg.model.ms_enabled and src != "cr_corpus":
+    if cfg.model.nonrgb_enabled and src != "cr_corpus":
         stem = stem_key_for_source(src) or 10
     fn = lambda z, t: model(z, t, obs["obs_lat"], obs["obs_mod"])
     acc: dict = {}
     for s in (0, 1, 2, 3):
         z_hat = euler_sample(fn, z1.shape, 8, device,
                              generator=torch.Generator(device=device).manual_seed(s))
-        rgb, ms = codec.decode_s2(z_hat, stem=stem)
-        ms_refl, partial = _pad_ms10(norms.s2.ms_to_refl(ms))
-        pred = norms.s2.merge_refl(norms.s2.rgb_to_refl(rgb), ms_refl)
+        rgb, nonrgb = codec.decode_optical(z_hat, stem=stem)
+        nonrgb_refl, partial = _pad_nonrgb(norms.s2.nonrgb_to_refl(nonrgb))
+        pred = norms.s2.merge_refl(norms.s2.rgb_to_refl(rgb), nonrgb_refl)
         m = masked_metrics(pred, batch["target_refl"], batch["eval_mask"][:, None])
-        if not codec.ms_enabled or partial:
-            m = strip_ms_scope(m)
+        if not codec.nonrgb_enabled or partial:
+            m = strip_nonrgb_scope(m)
         m = {k: v for k, v in m.items() if k in ("psnr_rgb", "psnr_nonrgb", "psnr_all", "sam_all")}
         if src in ("sen2mtc_new", "tcloud"):
             pr = pred[:, list(RGB_IDX)]
@@ -243,9 +244,9 @@ def _loaders(cfg: RunCfg, world: int):
     def keyed(load):
         def _load(step):
             b = dict(load(step))
-            if cfg.model.ms_enabled:        # band slice and stem exactly as in pretraining
+            if cfg.model.nonrgb_enabled:    # band slice and stem exactly as in pretraining
                 b = apply_family_slice(b, fam)
-                b["ms_stem"] = stem
+                b["nonrgb_stem"] = stem
             return b
         return _load
 

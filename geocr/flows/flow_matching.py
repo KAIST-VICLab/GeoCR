@@ -1,4 +1,4 @@
-"""Rectified flow with t = 0 noise and t = 1 data: ``z_t = (1 - t) eps + t z1``, ``u* = z1 - eps``."""
+"""Flow matching, t = 0 noise and t = 1 data: ``z_t = (1 - t) eps + t z1``, ``u* = z1 - eps``."""
 from __future__ import annotations
 
 import math
@@ -22,13 +22,13 @@ def interpolate(z1: Tensor, eps: Tensor, t: Tensor) -> tuple[Tensor, Tensor]:
     return (1.0 - tb) * eps + tb * z1, z1 - eps
 
 
-def flow_loss(v: Tensor, u_star: Tensor, ms_weight: float = 1.0) -> tuple[Tensor, dict]:
-    """Channel-grouped MSE: [:128] = z_rgb (weight 1), [128:] = z_ms."""
+def flow_loss(v: Tensor, u_star: Tensor, nonrgb_weight: float = 1.0) -> tuple[Tensor, dict]:
+    """Channel-grouped MSE: [:128] = z_rgb (weight 1), [128:] = z_non."""
     err = (v - u_star) ** 2
     rgb = err[:, :128].mean()
-    ms = err[:, 128:].mean()
-    total = (rgb + ms_weight * ms) / (1.0 + ms_weight) if ms_weight > 0 else rgb
-    return total, {"loss_rgb": rgb.detach(), "loss_ms": ms.detach()}
+    nonrgb = err[:, 128:].mean()
+    total = (rgb + nonrgb_weight * nonrgb) / (1.0 + nonrgb_weight) if nonrgb_weight > 0 else rgb
+    return total, {"loss_rgb": rgb.detach(), "loss_nonrgb": nonrgb.detach()}
 
 
 @torch.no_grad()

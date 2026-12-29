@@ -7,7 +7,7 @@ Encodings:
 * s2: uint16 ``round(DN)``; NaN -> 0 and counted into ``nan_pct``.
 * s1: int16 ``round(dB * 100)``; NaN no-data -> -50 dB.
 * cld band 1 (cloud probability 0-100): uint8 ``round(prob * 2)``, decode by * 0.5.
-  Band 2 is the evaluation mask ``(clouds_30 > 0) | (shadows_thres_30 > 0)`` (tif bands 2 and
+  Band 2 is the cloud/shadow mask ``(clouds_30 > 0) | (shadows_thres_30 > 0)`` (tif bands 2 and
   5); ``cloud30``/``shadow30`` are their pixel percentages.
 
 S2 scenes without a cloud/shadow mask are dropped. Dates come from file names

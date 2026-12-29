@@ -4,8 +4,8 @@ Each provider reads ``<root>/<data.split_dir>/<split>.txt`` (one sample id per l
 lines skipped) and returns batches that are a pure function of (seed, step). Sentinel-2 pixels
 become reflectance (DN / 1e4); 8-bit pixels become pseudo-reflectance png/255 (``_png13``).
 ``PROCESSING_LEVEL`` names the physical quantity a dataset's pixels carry (``l1c_toa``,
-``boa`` or ``display8``); results at different levels are reported separately. Benchmarks
-carry no cloud mask, so ``eval_mask`` is all ones.
+``boa`` or ``display8``); results at different levels are reported separately. No cloud mask
+is read, so ``eval_mask`` is all ones.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def _resize_u8(arr: np.ndarray, resolution: int) -> np.ndarray:
 
 def _png13(rgb_u8: np.ndarray, nir_u8: np.ndarray | None, resolution: int,
            rgb_gain: tuple[float, float, float]) -> torch.Tensor:
-    """HWC uint8 -> 13-band pseudo-reflectance: R,G,B png/255 divided by the live
+    """HWC uint8 -> 13-band pseudo-reflectance: R,G,B png/255 divided by
     ``S2Norm.rgb_gain`` at B4,B3,B2 (so the model input is exactly 2u/255 - 1), NIR png/255
     at B8. Resized to ``resolution`` with PIL bicubic."""
     rgb = _resize_u8(rgb_u8, resolution)
@@ -97,17 +97,17 @@ class _Provider:
                 s1_db: torch.Tensor | None, rng: np.random.Generator) -> dict:
         n = self.norms
         h, w = frames13_refl.shape[-2:]
-        rgb, ms = n.s2.split(frames13_refl)
-        t_rgb, t_ms = n.s2.split(target13_refl[None])
+        rgb, nonrgb = n.s2.split(frames13_refl)
+        t_rgb, t_nonrgb = n.s2.split(target13_refl[None])
         s1 = torch.zeros(1, 2, h, w)
         s1_valid = torch.zeros(1, dtype=torch.bool)
         if s1_db is not None and rng.random() >= self.cfg.s1_drop:
             s1[0] = n.s1.to_model(s1_db)
             s1_valid[0] = True
         return {
-            "frames_rgb": rgb, "frames_ms": ms,
+            "frames_rgb": rgb, "frames_nonrgb": nonrgb,
             "s1": s1, "s1_valid": s1_valid,
-            "target_rgb": t_rgb[0], "target_ms": t_ms[0],
+            "target_rgb": t_rgb[0], "target_nonrgb": t_nonrgb[0],
             "target_refl": target13_refl.clamp(0.0, 1.0),
             "eval_mask": torch.ones(h, w),
             "uncond": torch.tensor(bool(rng.random() < self.cfg.p_uncond)),
@@ -249,7 +249,7 @@ class Sen2MTCOldProvider(_Provider):
 class WHUS2CRvProvider(_Provider):
     """``extracted/<dir>/{clear,cloud}DNclips/{10m,20m,60m}/<scene>/<N>.tif``; ids are the
     clear 10 m clips. The 13 bands arrive as 384x384x4, 192x192x6 and 64x64x3 rasters (band
-    layout of the authors' ``fuseimg.py``) and are replicated (nearest neighbour) onto the
+    layout of the dataset authors' ``fuseimg.py``) and are replicated (nearest neighbour) onto the
     10 m grid. Pixels are BOA except B10 (L1C TOA). K = 1, no SAR."""
 
     KIND = "whus2crv"

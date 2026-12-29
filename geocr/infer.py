@@ -6,7 +6,7 @@
 The learned flow is integrated from Gaussian noise with four Euler steps on a uniform time grid,
 without classifier-free guidance; the noise of each sample is seeded by its split-list id, so the
 output does not depend on the batch size. ``--out`` receives ``preds/<id>.npy`` (CHW float in the
-dataset's domain, unclipped; bands the model does not predict are NaN) and ``manifest.json``.
+dataset's domain, in [0, 1]; bands the model does not predict are NaN) and ``manifest.json``.
 Weights come from the Hugging Face repo (downloaded on first use) or a local copy of it.
 """
 from __future__ import annotations
@@ -25,19 +25,19 @@ from torch import Tensor
 from geocr.config import DataCfg, ModelCfg, RunCfg
 from geocr.data.benchmarks import PROVIDERS
 from geocr.data.cr_corpus import FAMILY, NIR_POS, STEM_KEY, apply_family_slice
-from geocr.flows.rectified import euler_sample
+from geocr.flows.flow_matching import euler_sample
 from geocr.lora import inject_lora
-from geocr.normalize import MS_IDX, RGB_IDX, S2_BANDS, Norms
+from geocr.normalize import NONRGB_IDX, RGB_IDX, S2_BANDS, Norms
 from geocr.obs_pack import assemble_obs, encode_target
 from geocr.train import _to_device, build_model, load_weights
 
 REPO = "JeonghyeokDo/GeoCR"
 NFE = 4
 EVAL_SEED = 0
-MS_STEMS = ("10", "10b", "1")       # non-RGB stems of stems/stems.safetensors (TOA, BOA, NIR)
+NONRGB_STEMS = ("10", "10b", "1")   # non-RGB stems of stems/stems.safetensors (TOA, BOA, NIR)
 #: Recorded as the training split of GeoCR (w/o FT), which was trained on the pretraining
 #: mixture rather than on the split list of the dataset it is evaluated on.
-PRETRAIN_SPLIT = "pretrain:pretrain_multi"
+PRETRAIN_SPLIT = "pretraining mixture"
 CR_DATASETS = Path(os.environ.get("CR_DATASETS", "CR_datasets"))
 
 _RGB, _RGBN = ["R", "G", "B"], ["R", "G", "B", "NIR"]
@@ -96,12 +96,12 @@ def _sample_noise(sids: list[str], shape: tuple, eval_seed: int) -> Tensor:
     return torch.stack(out)
 
 
-def _nir_plane(ms_refl: Tensor) -> Tensor:
-    return ms_refl[:, 0] if ms_refl.shape[1] == 1 else ms_refl[:, NIR_POS]
+def _nir_plane(nonrgb_refl: Tensor) -> Tensor:
+    return nonrgb_refl[:, 0] if nonrgb_refl.shape[1] == 1 else nonrgb_refl[:, NIR_POS]
 
 
 def to_dump_array(entry: dict, rgb_refl: Tensor,
-                  ms_refl: Tensor | None) -> tuple[Tensor, list[str]]:
+                  nonrgb_refl: Tensor | None) -> tuple[Tensor, list[str]]:
     """Decoded reflectance -> the dataset's output array (NaN where a band is not predicted) and
     the list of predicted bands. 8-bit datasets are returned as png/255 (``refl * rgb_gain``)."""
     b, _, h, w = rgb_refl.shape
@@ -113,22 +113,22 @@ def to_dump_array(entry: dict, rgb_refl: Tensor,
                          device=rgb_refl.device).view(1, 3, 1, 1)
         out[:, :3] = rgb_refl * g
         predicted = list(entry["bands"][:3])
-        if n_bands == 4 and ms_refl is not None:
-            out[:, 3] = _nir_plane(ms_refl)
+        if n_bands == 4 and nonrgb_refl is not None:
+            out[:, 3] = _nir_plane(nonrgb_refl)
             predicted.append("NIR")
     elif n_bands == 4:
         out[:, :3] = rgb_refl
         predicted = list(entry["bands"][:3])
-        if ms_refl is not None:
-            out[:, 3] = _nir_plane(ms_refl)
+        if nonrgb_refl is not None:
+            out[:, 3] = _nir_plane(nonrgb_refl)
             predicted.append("NIR")
     else:
         for k, i in enumerate(RGB_IDX):
             out[:, i] = rgb_refl[:, k]
         predicted = [S2_BANDS[i] for i in RGB_IDX]
-        if ms_refl is not None and ms_refl.shape[1] == len(MS_IDX):
-            for k, i in enumerate(MS_IDX):
-                out[:, i] = ms_refl[:, k]
+        if nonrgb_refl is not None and nonrgb_refl.shape[1] == len(NONRGB_IDX):
+            for k, i in enumerate(NONRGB_IDX):
+                out[:, i] = nonrgb_refl[:, k]
             predicted = list(entry["bands"])
     return out, predicted
 
@@ -151,15 +151,15 @@ def dump_corpus(model, codec, provider, sids: list[str], entry: dict, out_dir: P
         batch = apply_family_slice({kk: torch.stack([s[kk] for s in samples])
                                     for kk in samples[0]}, fam)
         if stem:
-            batch["ms_stem"] = stem
+            batch["nonrgb_stem"] = stem
         batch = _to_device(batch, device)
         obs = assemble_obs(codec, batch)
         shape = encode_target(codec, batch).shape        # only the latent shape is used
         fn = lambda z, t: model(z, t, obs["obs_lat"], obs["obs_mod"])
         z_hat = euler_sample(fn, shape, NFE, device, z0=_sample_noise(chunk, shape, EVAL_SEED))
-        rgb, ms = codec.decode_s2(z_hat, stem=stem or 10)
-        ms_refl = norms.s2.ms_to_refl(ms) if fam in ("ms10", "nir1") else None
-        arr, predicted = to_dump_array(entry, norms.s2.rgb_to_refl(rgb), ms_refl)
+        rgb, nonrgb = codec.decode_optical(z_hat, stem=stem or 10)
+        nonrgb_refl = norms.s2.nonrgb_to_refl(nonrgb) if fam in ("nonrgb10", "nir1") else None
+        arr, predicted = to_dump_array(entry, norms.s2.rgb_to_refl(rgb), nonrgb_refl)
         k = int(batch["frames_rgb"].shape[1])
         sar_used = sar_used or bool(batch["s1_valid"].any())
         for bi, s in enumerate(chunk):
@@ -202,7 +202,7 @@ def load_model(weights: Path, adapter: dict | None, device):
     exactly the LoRA tensors of the wrapped model."""
     cfg = RunCfg(model=ModelCfg(
         ae_path=str(weights / "vae" / "ae.safetensors"),
-        stems_path=str(weights / "stems" / "stems.safetensors"), ms_stems=list(MS_STEMS)))
+        stems_path=str(weights / "stems" / "stems.safetensors"), nonrgb_stems=list(NONRGB_STEMS)))
     model, codec = build_model(cfg, device)
     model.load_state_dict(load_weights(weights / "transformer"))
     if adapter is not None:

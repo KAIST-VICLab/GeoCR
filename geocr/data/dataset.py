@@ -50,7 +50,6 @@ class AllClearObsDataset:
         return torch.from_numpy(np.array(arr[i])).float() / 100.0
 
     def load_sample(self, spec: SampleSpec, k: int, s1_max: int) -> dict:
-        # The target scene must never be one of its own condition frames.
         if spec.target_i in spec.frame_is:
             raise ValueError(f"roi {spec.roi}: target scene i={spec.target_i} "
                              "appears among its own condition frames")
@@ -58,16 +57,16 @@ class AllClearObsDataset:
         n = self.norms
 
         tgt = self.s2_refl(spec.roi, spec.target_i).unsqueeze(0)
-        tgt_rgb, tgt_ms = n.s2.split(tgt)
+        tgt_rgb, tgt_nonrgb = n.s2.split(tgt)
         _, eval_mask = self.cld(spec.roi, spec.target_i)
 
         f_rgb = torch.zeros(k, 3, *tgt.shape[-2:])
-        f_ms = torch.zeros(k, 10, *tgt.shape[-2:])
+        f_nonrgb = torch.zeros(k, 10, *tgt.shape[-2:])
         # Frames are packed in date order (the model treats them as a set).
         for j, i in enumerate(sorted(spec.frame_is,
                                      key=lambda i: (int(t.s2_date[i]), i))):
-            rgb, ms = n.s2.split(self.s2_refl(spec.roi, i).unsqueeze(0))
-            f_rgb[j], f_ms[j] = rgb[0], ms[0]
+            rgb, nonrgb = n.s2.split(self.s2_refl(spec.roi, i).unsqueeze(0))
+            f_rgb[j], f_nonrgb[j] = rgb[0], nonrgb[0]
 
         s1 = torch.zeros(s1_max, 2, *tgt.shape[-2:])
         s1_valid = torch.zeros(s1_max, dtype=torch.bool)
@@ -76,9 +75,9 @@ class AllClearObsDataset:
             s1_valid[j] = True
 
         return {
-            "frames_rgb": f_rgb, "frames_ms": f_ms,
+            "frames_rgb": f_rgb, "frames_nonrgb": f_nonrgb,
             "s1": s1, "s1_valid": s1_valid,
-            "target_rgb": tgt_rgb[0], "target_ms": tgt_ms[0],
+            "target_rgb": tgt_rgb[0], "target_nonrgb": tgt_nonrgb[0],
             "target_refl": tgt[0].clamp(0.0, 1.0),   # metric domain
             "eval_mask": eval_mask,
             "uncond": torch.tensor(spec.uncond),

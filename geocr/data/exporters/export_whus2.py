@@ -1,5 +1,5 @@
-"""WHUS2-CRv 13-band fuser shared by every loader that reads WHUS2-CRv (GeoCR's provider applies
-the same band map and replication, from ``WHUS2CRvProvider.BAND_POS``/``UPSAMPLE``)."""
+"""WHUS2-CRv 13-band fuser for the RGB-only exporter and comparison methods, with the band map
+and replication factors of GeoCR's provider (``WHUS2CRvProvider.BAND_POS``/``UPSAMPLE``)."""
 from __future__ import annotations
 
 from pathlib import Path

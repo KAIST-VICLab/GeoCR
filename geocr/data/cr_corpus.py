@@ -5,12 +5,12 @@ stack without padding and every batch is a pure function of (seed, step, rank). 
 the ``benchmarks`` providers plus the AllClear sampler; this module picks between them and
 cuts each batch to its band family:
 
-- ``ms10`` (AllClear, SEN12MS-CR, WHUS2-CRv): 13 bands -> rgb(3) + ms(10).
-- ``nir1`` (Sen2_MTC_New, CUHK-CR): rgb(3) + ms(1) = B8 only, cut from the provider's
+- ``nonrgb10`` (AllClear, SEN12MS-CR, WHUS2-CRv): 13 bands -> rgb(3) + nonrgb(10).
+- ``nir1`` (Sen2_MTC_New, CUHK-CR): rgb(3) + nonrgb(1) = NIR only, cut from the provider's
   zero-filled 10-band tensor before the codec sees it.
 - ``nir1_cond_only`` (Sen2_MTC_Old): NIR on the conditions only; the target is RGB.
-- ``none`` (T-CLOUD, RICE): no multispectral observation; ms has 0 channels, the codec writes
-  z_ms = 0 and ``ms_loss_w`` = 0 removes the z_ms half from the loss.
+- ``none`` (T-CLOUD, RICE): RGB only; nonrgb has 0 channels, the codec writes z_non = 0 and
+  ``nonrgb_loss_w`` = 0 removes the z_non half from the loss.
 """
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ from geocr.data.benchmarks import PROVIDERS
 from geocr.data.dataset import AllClearObsDataset
 from geocr.data.index import AllClearIndex
 from geocr.data.sampler import ObservationBatchSampler
-from geocr.normalize import MS_IDX
+from geocr.normalize import NONRGB_IDX
 
-#: Band family per member. "cuhk_cr2" and "rice2" are separate members because their
-#: providers take one sub-dataset per root.
+#: Band family per member. "cuhk_cr" is CUHK-CR1 and "rice" is RICE1; "cuhk_cr2" and "rice2" are
+#: separate members because their providers take one sub-dataset per root.
 FAMILY: dict[str, str] = {
-    "allclear": "ms10", "sen12mscr": "ms10", "whus2crv": "ms10",
+    "allclear": "nonrgb10", "sen12mscr": "nonrgb10", "whus2crv": "nonrgb10",
     "sen2mtc_new": "nir1", "cuhk_cr": "nir1", "cuhk_cr2": "nir1",
     "sen2mtc_old": "nir1_cond_only",
     "tcloud": "none", "rice": "none", "rice2": "none",
@@ -38,24 +38,24 @@ FAMILY: dict[str, str] = {
 PROVIDER_OF: dict[str, str] = {
     n: n for n in FAMILY if n != "allclear"} | {"cuhk_cr2": "cuhk_cr",
                                                "rice2": "rice"}
-#: MS stem key per member, by width and radiometry; RGB-only members have none.
+#: Non-RGB stem key per member, by width and radiometry; RGB-only members have none.
 STEM_KEY: dict[str, str | None] = {
     "allclear": "10", "sen12mscr": "10", "whus2crv": "10b",
     "sen2mtc_new": "1", "cuhk_cr": "1", "cuhk_cr2": "1", "sen2mtc_old": "1",
     "tcloud": None, "rice": None, "rice2": None,
 }
-#: Position of B8 (13-band index 7) inside the 10-band ms tensor.
-NIR_POS = MS_IDX.index(7)
+#: Position of B8 (13-band index 7) inside the 10-band nonrgb tensor.
+NIR_POS = NONRGB_IDX.index(7)
 
 #: Keys with a leading K (frame) axis, sliced together by the K-ramp cap.
-_FRAME_KEYS = ("frames_rgb", "frames_ms")
+_FRAME_KEYS = ("frames_rgb", "frames_nonrgb")
 #: Keys whose trailing two dims are the image grid, cropped together.
-_HW_KEYS = ("frames_rgb", "frames_ms", "s1",
-            "target_rgb", "target_ms", "target_refl", "eval_mask")
+_HW_KEYS = ("frames_rgb", "frames_nonrgb", "s1",
+            "target_rgb", "target_nonrgb", "target_refl", "eval_mask")
 
 
 def stem_key_for_source(source: str) -> str | None:
-    """MS stem key for a single-benchmark ``data.source`` (a provider KIND): the key the
+    """Non-RGB stem key for a single-benchmark ``data.source`` (a provider KIND): the key the
     pretraining used for that corpus, or None (no member maps to it, or it has no stem)."""
     keys = {STEM_KEY[n] for n, kind in PROVIDER_OF.items() if kind == source}
     if len(keys) > 1:
@@ -75,22 +75,22 @@ def family_for_source(source: str) -> str:
 
 
 def apply_family_slice(batch: dict, fam: str) -> dict:
-    """Cut ``frames_ms``/``target_ms`` to the family's real MS channels and set ``ms_loss_w``.
-    Shared by pretraining and finetuning. Mutates and returns ``batch``."""
+    """Cut ``frames_nonrgb``/``target_nonrgb`` to the family's real non-RGB channels and set
+    ``nonrgb_loss_w``. Shared by pretraining and adaptation. Mutates and returns ``batch``."""
     if fam == "nir1":
-        batch["frames_ms"] = batch["frames_ms"][:, :, [NIR_POS]]
-        batch["target_ms"] = batch["target_ms"][:, [NIR_POS]]
-        batch["ms_loss_w"] = 1.0
+        batch["frames_nonrgb"] = batch["frames_nonrgb"][:, :, [NIR_POS]]
+        batch["target_nonrgb"] = batch["target_nonrgb"][:, [NIR_POS]]
+        batch["nonrgb_loss_w"] = 1.0
     elif fam == "nir1_cond_only":
-        batch["frames_ms"] = batch["frames_ms"][:, :, [NIR_POS]]
-        batch["target_ms"] = batch["target_ms"][:, :0]
-        batch["ms_loss_w"] = 0.0
+        batch["frames_nonrgb"] = batch["frames_nonrgb"][:, :, [NIR_POS]]
+        batch["target_nonrgb"] = batch["target_nonrgb"][:, :0]
+        batch["nonrgb_loss_w"] = 0.0
     elif fam == "none":
-        batch["frames_ms"] = batch["frames_ms"][:, :, :0]
-        batch["target_ms"] = batch["target_ms"][:, :0]
-        batch["ms_loss_w"] = 0.0
-    elif fam == "ms10":
-        batch["ms_loss_w"] = 1.0
+        batch["frames_nonrgb"] = batch["frames_nonrgb"][:, :, :0]
+        batch["target_nonrgb"] = batch["target_nonrgb"][:, :0]
+        batch["nonrgb_loss_w"] = 0.0
+    elif fam == "nonrgb10":
+        batch["nonrgb_loss_w"] = 1.0
     else:
         raise ValueError(f"unhandled band family {fam!r}")
     return batch
@@ -200,7 +200,7 @@ class CRCorpus:
             batch["k"] = cap
         batch["ds_name"] = name
         if STEM_KEY[name]:
-            batch["ms_stem"] = STEM_KEY[name]
+            batch["nonrgb_stem"] = STEM_KEY[name]
         return batch
 
     def load(self, step: int) -> dict:

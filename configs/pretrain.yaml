@@ -1,5 +1,5 @@
 # CR_DATASETS=<data> torchrun --nproc_per_node=4 -m geocr.train configs/pretrain.yaml
-name: pretrain_multi
+name: pretrain
 data:
   source: cr_corpus
   corpus_roots:
@@ -37,13 +37,13 @@ model:
   ae_path: weights/vae/ae.safetensors
   klein_path: weights/klein/flux-2-klein-base-4b.safetensors
   stems_path: weights/stems/stems.safetensors
-  ms_enabled: true
-  ms_stems: ["10", "10b", "1"]
+  nonrgb_enabled: true
+  nonrgb_stems: ["10", "10b", "1"]
 flow:
   time_scheme: logit_normal
   shift: 1.36
 loss:
-  ms_weight: 1.0
+  nonrgb_weight: 1.0
 train:
   seed: 2026
   output_dir: runs/pretrain

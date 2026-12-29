@@ -1,11 +1,11 @@
 """Per-observation modality embedding, added to every token of an observation block after its
-input projection. Modality ids: 0 = null/padded, 1 = S2, 2 = S1.
+input projection. Modality ids: 0 = null/padded, 1 = optical, 2 = SAR.
 """
 from __future__ import annotations
 
 from torch import Tensor, nn
 
-MOD_NULL, MOD_S2, MOD_S1 = 0, 1, 2
+MOD_NULL, MOD_OPTICAL, MOD_SAR = 0, 1, 2
 
 
 class ObsEmbedder(nn.Module):

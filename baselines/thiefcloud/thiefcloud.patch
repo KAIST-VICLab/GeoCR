@@ -714,7 +714,7 @@ index 0000000..ada005c
 +        if set(ids_dv) & set(ids_te):
 +            raise SystemExit(f"dev and test splits overlap on "
 +                             f"{len(set(ids_dv) & set(ids_te))} ids -- checkpoint "
-+                             f"selection would be on test. RULE B6.")
++                             f"selection would be on test.")
 +        src_dv = G.make_source(corpus, "val", ccfg, root, export_root,
 +                               cfg["source"], int(cfg["frame_index"]))
 +        dev_loader = DataLoader(G.SplitPairs(src_dv, ids_dv, "eval"),

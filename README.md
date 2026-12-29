@@ -23,7 +23,7 @@
         <img alt="Project Page" src="https://img.shields.io/badge/🏠-Project%20Page-blue">
         </a>
         <a href="https://openreview.net/forum?id=ezxqO1qsZD" target="_blank"><img alt="ICLR 2027" src="https://img.shields.io/badge/2027-ICLR-brightgreen"></a>
-        <!-- ARXIV_BADGE_START --><a href="https://arxiv.org/abs/2609.32510" target="_blank"><img src="https://img.shields.io/badge/arXiv-2609.32510-b31b1b.svg" alt="arXiv"></a><!-- ARXIV_BADGE_END -->
+        <a href="https://arxiv.org/abs/2609.32510" target="_blank"><img src="https://img.shields.io/badge/arXiv-2609.32510-b31b1b.svg" alt="arXiv"></a>
         <a href="https://youtu.be/uvwfetfSmKY" target="_blank"><img alt="Presentation" src="https://img.shields.io/badge/Presentation-%23FF0000.svg?logo=YouTube&logoColor=white"></a>
         <a href="https://huggingface.co/JeonghyeokDo/GeoCR" target="_blank"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-GeoCR-yellow"></a>
         <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/KAIST-VICLab/GeoCR">
@@ -162,7 +162,7 @@ python -m geocr.infer --dataset sen12ms-cr --weights weights --lora sen12ms-cr -
 `--dataset` is one of `sen12ms-cr`, `sen2-mtc-new`, `whus2-crv`, `t-cloud`, `cuhk-cr1`, `cuhk-cr2`,
 `sen12ms-cr-rgb`, `sen2-mtc-new-rgb`, `whus2-crv-rgb`. Without `--weights`, the files are downloaded from the Hub.
 `--lora` also accepts a checkpoint written by `geocr.train`. The output directory receives one `preds/<id>.npy` per
-test image (CHW float32 in the dataset's value range) and a `manifest.json`.
+test image (a CHW array in the dataset's value range) and a `manifest.json`.
 
 Inference integrates the learned flow from Gaussian noise with four Euler steps on a uniform time grid, without
 classifier-free guidance, with a fixed per-sample noise seed.
@@ -228,7 +228,7 @@ upstream commit, the configurations and the training and inference scripts. The 
 GeoCR/
 ├── geocr/
 │   ├── models/        GeoCR flow transformer, FLUX.2 blocks and autoencoder, stems, codec
-│   ├── flows/         rectified flow: time sampling, loss, Euler sampler
+│   ├── flows/         flow matching: time sampling, loss, Euler sampler
 │   ├── data/          dataset readers, pretraining mixture, AllClear preparation, exporters
 │   ├── metrics/       PSNR/SSIM of each evaluation setting
 │   ├── eval/          python -m geocr.eval

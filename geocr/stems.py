@@ -38,7 +38,7 @@ from geocr.data.dataset import AllClearObsDataset
 from geocr.data.index import AllClearIndex
 from geocr.models.flux2_ae import Flux2AE
 from geocr.models.multistem_ae import MultiStemAE
-from geocr.normalize import MS_IDX, Norms
+from geocr.normalize import NONRGB_IDX, Norms
 
 NORMS = Norms()
 KIND_S2, KIND_S1 = 0, 1
@@ -117,7 +117,7 @@ def load_batch(dataset, rois, lists, perms, kind: int, j: int, batch: int, world
         e, flat = pos // n, int(perms[kind][pos // n][pos % n])
         roi, i = rois[int(roi_ids[flat])], int(scene_is[flat])
         if kind == KIND_S2:
-            x = tg = NORMS.s2.ms_to_model(dataset.s2_refl(roi, i)[list(MS_IDX)][None])[0]
+            x = tg = NORMS.s2.nonrgb_to_model(dataset.s2_refl(roi, i)[list(NONRGB_IDX)][None])[0]
         else:
             db = dataset.s1_db(roi, i)
             tg = NORMS.s1.to_model(db)
@@ -134,7 +134,7 @@ def _whus2_crop(whus2: WHUS2CRvProvider, rng: np.random.Generator) -> torch.Tens
     sid = whus2.ids[int(rng.integers(len(whus2.ids)))]
     x13 = whus2._to13(sid, "clear" if rng.random() < 0.5 else "cloud")
     y, x0 = (int(v) for v in rng.integers(0, 384 - 256 + 1, size=2))
-    return NORMS.s2.ms_to_model(x13[list(MS_IDX), y:y + 256, x0:x0 + 256][None])[0]
+    return NORMS.s2.nonrgb_to_model(x13[list(NONRGB_IDX), y:y + 256, x0:x0 + 256][None])[0]
 
 
 def _device() -> torch.device:
@@ -276,7 +276,7 @@ def train_boa(a: argparse.Namespace) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m geocr.stems", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="stage", required=True)
+    sub = ap.add_subparsers(dest="stem", required=True)
     toa = sub.add_parser("toa", help='train "10" and "2" on AllClear')
     toa.add_argument("--root", required=True, help="transcoded AllClear root")
     toa.add_argument("--init", help='stems.safetensors whose "10" and "2" start training '
@@ -299,7 +299,7 @@ def main() -> None:
         p.add_argument("--lr", type=float, default=1e-4)
         p.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
-    (train_toa if a.stage == "toa" else train_boa)(a)
+    (train_toa if a.stem == "toa" else train_boa)(a)
 
 
 if __name__ == "__main__":

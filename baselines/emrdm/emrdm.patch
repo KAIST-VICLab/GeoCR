@@ -456,7 +456,7 @@ index 0000000..e38adbc
 +        elif tuple(a.shape[1:]) != res:
 +            problems.append(f"{p.name}: {tuple(a.shape[1:])} != resolution {res}")
 +        elif a.dtype not in (np.float32, np.float16):
-+            problems.append(f"{p.name}: dtype {a.dtype}, contract says float32/float16")
++            problems.append(f"{p.name}: dtype {a.dtype}, expected float32/float16")
 +        elif not np.isfinite(a[:n_pred]).all():
 +            problems.append(f"{p.name}: non-finite values in predicted planes")
 +        elif n_pred < nch and not np.isnan(a[n_pred:]).all():
@@ -481,7 +481,7 @@ index 0000000..e38adbc
 +    ap.add_argument("--export-root", default=None,
 +                    help="set if the loader read the PNG export (recorded in the manifest)")
 +    ap.add_argument("--method", default="emrdm")
-+    ap.add_argument("--method-variant", default="", help="e.g. configs_geocr/tcloud.yaml")
++    ap.add_argument("--method-variant", default="", help="e.g. tcloud.yaml")
 +    ap.add_argument("--ckpt", default=None)
 +    ap.add_argument("--ckpt-selection", default="final")
 +    ap.add_argument("--train-split", default="trainval")
@@ -500,7 +500,7 @@ index 0000000..e38adbc
 +    ap.add_argument("--grad-accum", type=int, default=1)
 +    ap.add_argument("--lr", type=float, default=None)
 +    ap.add_argument("--wall-clock-h", type=float, default=None)
-+    ap.add_argument("--gpu", default="B200x1")
++    ap.add_argument("--gpu", default=None)
 +    ap.add_argument("--params-trainable", type=int, default=None)
 +    ap.add_argument("--params-total", type=int, default=None)
 +    ap.add_argument("--note", default="")

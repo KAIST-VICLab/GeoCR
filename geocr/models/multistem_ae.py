@@ -1,16 +1,13 @@
 # Adapted from Black Forest Labs' FLUX.2 (Apache-2.0); modified for GeoCR.
-"""Input/output stems around the shared frozen FLUX.2 autoencoder trunk.
+"""Input/output stems around the shared frozen FLUX.2 autoencoder trunks.
 
-Each stem key owns one ``conv_in`` and one ``conv_out``; everything between them is the frozen trunk.
+Each stem key owns one ``conv_in`` and one ``conv_out``; the trunks between them are frozen.
 A key is ``<width>[letter]``: ``"10"`` (ten-band TOA), ``"10b"`` (ten-band BOA), ``"1"`` (NIR) and
-``"2"`` (VV/VH SAR). Stems are initialised in closed form from the RGB projections, which reproduces
-the RGB codec exactly on channel-replicated input:
+``"2"`` (VV/VH SAR). Stems are initialised in closed form from the RGB projections. On
+channel-replicated input they reproduce the RGB latent and decode to the mean of the RGB channels:
 
 * ``encoder.conv_in`` sums over its input channels, so ``W_N[:, i] = W_3.sum(dim=1) / N`` (bias unchanged);
 * ``decoder.conv_out`` reads each output channel independently, so ``W_N[i] = W_3.mean(dim=0)`` (bias mean).
-
-``decoder.conv_in`` is not the partner of ``encoder.conv_in``; the symmetric pair is
-``encoder.conv_in`` / ``decoder.conv_out``.
 """
 from __future__ import annotations
 
@@ -48,7 +45,7 @@ def init_stem_out(w3: Tensor, b3: Tensor, n: int) -> tuple[Tensor, Tensor]:
 
 
 class MultiStemAE(nn.Module):
-    """Stems ``stem_in[key]``/``stem_out[key]`` around a private copy of the frozen trunk.
+    """Stems ``stem_in[key]``/``stem_out[key]`` around a private copy of the frozen trunks.
 
     ``conv_in`` is the first operation of ``Encoder.forward`` and ``conv_out`` the last of
     ``Decoder.forward``, so replacing both by ``nn.Identity`` in the copy and applying the stem outside

@@ -1,5 +1,5 @@
 # CR_DATASETS=<data> python -m geocr.train configs/lora/t-cloud.yaml
-name: finetune_tcloud_lora
+name: lora/t-cloud
 data:
   source: tcloud
   root: ${oc.env:CR_DATASETS,CR_datasets}/T-CLOUD
@@ -10,14 +10,14 @@ data:
   s1_drop: 1.0
 model:
   ae_path: weights/vae/ae.safetensors
-  ms_enabled: false
+  nonrgb_enabled: false
   lora_rank: 16
   lora_alpha: 16.0
 flow:
   time_scheme: logit_normal
   shift: 1.36
 loss:
-  ms_weight: 0.0
+  nonrgb_weight: 0.0
 train:
   seed: 2026
   output_dir: runs/lora/t-cloud

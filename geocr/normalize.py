@@ -6,8 +6,8 @@
 * RGB-only renderings of reflectance datasets: u = round(255 * clip(2x, 0, 1)), then as 8-bit.
 * SAR: dB clipped to [-30, 0] and mapped linearly to [-1, 1].
 
-Every constant is defined here once; all readers, exporters and metrics use these classes.
-``flow.shift`` was chosen for the latent scale these maps produce, so changing ``ms_clip`` or
+All readers and exporters take their clip ranges and gains from these classes.
+``flow.shift`` was chosen for the latent scale these maps produce, so changing ``nonrgb_clip`` or
 ``rgb_gain`` invalidates it.
 """
 from __future__ import annotations
@@ -20,9 +20,9 @@ from torch import Tensor
 #: Sentinel-2 band order of the 13-band stacks.
 S2_BANDS = ("B1", "B2", "B3", "B4", "B5", "B6", "B7",
             "B8", "B8A", "B9", "B10", "B11", "B12")
-#: Indices into S2_BANDS. RGB is B4/B3/B2; MS is the remaining ten, in order.
+#: Indices into S2_BANDS. RGB is B4/B3/B2; non-RGB is the remaining ten, in order.
 RGB_IDX = (3, 2, 1)
-MS_IDX = tuple(i for i in range(13) if i not in RGB_IDX)
+NONRGB_IDX = tuple(i for i in range(13) if i not in RGB_IDX)
 
 
 def reflectance_from_dn(dn: Tensor) -> Tensor:
@@ -32,10 +32,10 @@ def reflectance_from_dn(dn: Tensor) -> Tensor:
 
 @dataclass(frozen=True)
 class S2Norm:
-    """RGB: ``clip(gain * x, 0, 1) * 2 - 1``; MS: ``clip(x, 0, c) / c * 2 - 1``.
+    """RGB: ``clip(gain * x, 0, 1) * 2 - 1``; non-RGB: ``clip(x, 0, c) / c * 2 - 1``.
     The inverses are exact on the unclipped range."""
 
-    ms_clip: float = 1.0
+    nonrgb_clip: float = 1.0
     rgb_gain: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
     def _gain(self, ref: Tensor) -> Tensor:
@@ -43,12 +43,12 @@ class S2Norm:
                             dtype=ref.dtype).view(1, 3, 1, 1)
 
     def split(self, refl13: Tensor) -> tuple[Tensor, Tensor]:
-        """``[B,13,H,W]`` reflectance -> (rgb ``[B,3]``, ms ``[B,10]``), model range."""
+        """``[B,13,H,W]`` reflectance -> (rgb ``[B,3]``, nonrgb ``[B,10]``), model range."""
         if refl13.shape[1] != 13:
             raise ValueError(f"expected 13 bands, got {refl13.shape[1]}")
         rgb = self.rgb_to_model(refl13[:, list(RGB_IDX)])
-        ms = self.ms_to_model(refl13[:, list(MS_IDX)])
-        return rgb, ms
+        nonrgb = self.nonrgb_to_model(refl13[:, list(NONRGB_IDX)])
+        return rgb, nonrgb
 
     def rgb_to_model(self, rgb_refl: Tensor) -> Tensor:
         return (rgb_refl * self._gain(rgb_refl)).clamp(0.0, 1.0) * 2.0 - 1.0
@@ -56,20 +56,20 @@ class S2Norm:
     def rgb_to_refl(self, y: Tensor) -> Tensor:
         return ((y + 1.0) / 2.0).clamp(0.0, 1.0) / self._gain(y)
 
-    def ms_to_model(self, ms_refl: Tensor) -> Tensor:
-        return ms_refl.clamp(0.0, self.ms_clip) / self.ms_clip * 2.0 - 1.0
+    def nonrgb_to_model(self, nonrgb_refl: Tensor) -> Tensor:
+        return nonrgb_refl.clamp(0.0, self.nonrgb_clip) / self.nonrgb_clip * 2.0 - 1.0
 
-    def ms_to_refl(self, y: Tensor) -> Tensor:
-        return ((y + 1.0) / 2.0).clamp(0.0, 1.0) * self.ms_clip
+    def nonrgb_to_refl(self, y: Tensor) -> Tensor:
+        return ((y + 1.0) / 2.0).clamp(0.0, 1.0) * self.nonrgb_clip
 
-    def merge_refl(self, rgb_refl: Tensor, ms_refl: Tensor) -> Tensor:
-        """(rgb ``[B,3]``, ms ``[B,10]``) reflectance -> ``[B,13]`` in S2 band order."""
+    def merge_refl(self, rgb_refl: Tensor, nonrgb_refl: Tensor) -> Tensor:
+        """(rgb ``[B,3]``, nonrgb ``[B,10]``) reflectance -> ``[B,13]`` in S2 band order."""
         b = rgb_refl.shape[0]
         out = rgb_refl.new_empty(b, 13, *rgb_refl.shape[2:])
         for k, i in enumerate(RGB_IDX):
             out[:, i] = rgb_refl[:, k]
-        for k, i in enumerate(MS_IDX):
-            out[:, i] = ms_refl[:, k]
+        for k, i in enumerate(NONRGB_IDX):
+            out[:, i] = nonrgb_refl[:, k]
         return out
 
 

@@ -593,7 +593,7 @@ index 6cb4c2b..de3b836 100644
 +    parser.add_argument("--method_name", default="uncrtaints", type=str,
 +                        help="<method> component of the dump path, variant included")
 +    parser.add_argument("--run_id", default="", type=str,
-+                        help="run_id component of the dump path: YYYYMMDD_<sha>_seed<N>")
++                        help="run_id component of the dump path, e.g. 20260101_seed0")
 +    parser.add_argument("--dump_fp16", dest="dump_fp16", action="store_true",
 +                        help="write float16 preds (permitted only when the split has >=5,000 items)")
 +    parser.add_argument("--meta_json", default="", type=str,

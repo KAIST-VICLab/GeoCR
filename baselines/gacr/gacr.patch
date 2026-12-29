@@ -83,7 +83,7 @@ index 0000000..5ec59ab
 +
 +
 +def main() -> int:
-+    ap = argparse.ArgumentParser(description="Write GACR predictions in the dump contract format.")
++    ap = argparse.ArgumentParser(description="Write GACR predictions as CHW .npy files plus a manifest.")
 +    ap.add_argument("--config", required=True)
 +    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
 +    ap.add_argument("--ckpt", required=True)
@@ -462,17 +462,17 @@ index 0000000..6678140
 +        return f(cl), f(cy)[None]
 +
 +    def _refl13_to_model(self, refl: torch.Tensor) -> torch.Tensor:
-+        from geocr.normalize import MS_IDX, RGB_IDX
++        from geocr.normalize import NONRGB_IDX, RGB_IDX
 +        s2 = self.norms.s2
 +        out = torch.empty_like(refl)
 +        out[list(RGB_IDX)] = s2.rgb_to_model(refl[list(RGB_IDX)][None])[0]
-+        out[list(MS_IDX)] = s2.ms_to_model(refl[list(MS_IDX)][None])[0]
++        out[list(NONRGB_IDX)] = s2.nonrgb_to_model(refl[list(NONRGB_IDX)][None])[0]
 +        return out
 +
 +    def _refl4_to_model(self, refl: torch.Tensor) -> torch.Tensor:
 +        s2 = self.norms.s2
 +        return torch.cat([s2.rgb_to_model(refl[:3][None])[0],
-+                          s2.ms_to_model(refl[3:4][None])[0]], 0)
++                          s2.nonrgb_to_model(refl[3:4][None])[0]], 0)
 +
 +    def _sen2mtc(self, sid: str):
 +        target = self.root / sid
@@ -540,7 +540,7 @@ index 0000000..6678140
 +
 +
 +def to_dump_domain(x_model: torch.Tensor, cfg: dict) -> torch.Tensor:
-+    from geocr.normalize import MS_IDX, RGB_IDX, Norms
++    from geocr.normalize import NONRGB_IDX, RGB_IDX, Norms
 +    squeeze = x_model.dim() == 3
 +    x = x_model[None] if squeeze else x_model
 +    if cfg["level"] == "display8":
@@ -550,10 +550,10 @@ index 0000000..6678140
 +        out = torch.empty_like(x)
 +        if cfg["c_target"] == 13:
 +            out[:, list(RGB_IDX)] = s2.rgb_to_refl(x[:, list(RGB_IDX)])
-+            out[:, list(MS_IDX)] = s2.ms_to_refl(x[:, list(MS_IDX)])
++            out[:, list(NONRGB_IDX)] = s2.nonrgb_to_refl(x[:, list(NONRGB_IDX)])
 +        else:
 +            out[:, :3] = s2.rgb_to_refl(x[:, :3])
-+            out[:, 3:4] = s2.ms_to_refl(x[:, 3:4])
++            out[:, 3:4] = s2.nonrgb_to_refl(x[:, 3:4])
 +    return out[0] if squeeze else out
 +
 +

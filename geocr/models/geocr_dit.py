@@ -2,9 +2,9 @@
 
 Time convention: t = 0 noise, t = 1 data, and the model predicts ``u* = z1 - eps``. The Klein
 checkpoint uses the opposite convention, so ``time_in`` receives ``1 - t`` and the output is negated.
-``img_in`` projects the noisy target ``[z_rgb | z_ms]``; cloudy S2 observations use the same tensor
-(``cond_cloud``) and SAR its own ``cond_sar`` on the ``z_rgb`` slot. Padded slots and unconditional
-samples are replaced by a learned null token.
+``img_in`` projects the noisy target ``[z_rgb | z_non]``; cloudy optical observations use the same
+tensor (``cond_cloud``) and SAR its own ``cond_sar`` on the ``z_rgb`` slot. Padded slots and
+unconditional samples are replaced by a learned null token.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from einops import rearrange
 from torch import Tensor, nn
 
 from geocr.models import flux2 as F2
-from geocr.models.obs_embed import MOD_NULL, MOD_S1, ObsEmbedder
+from geocr.models.obs_embed import MOD_NULL, MOD_SAR, ObsEmbedder
 
 _KLEIN_GEOM = dict(hidden_size=3072, num_heads=24, depth=5, depth_single_blocks=20)
 
@@ -66,7 +66,7 @@ class GeoCRDiT(nn.Module):
 
     @property
     def cond_cloud(self) -> nn.Linear:
-        """Cloudy-S2 conditions share the target projection: one tensor, one state-dict key."""
+        """Cloudy optical conditions share the target projection: one tensor, one state-dict key."""
         return self.img_in
 
     @staticmethod
@@ -130,22 +130,22 @@ class GeoCRDiT(nn.Module):
         if uncond is not None:
             dead_all = dead_all | uncond[:, None]
         # Stream assignment comes from obs_mod, not slot order (one host sync).
-        is_sar = (obs_mod == MOD_S1).any(dim=0).tolist()
-        s2_toks, sar_toks = [], []
+        is_sar = (obs_mod == MOD_SAR).any(dim=0).tolist()
+        opt_toks, sar_toks = [], []
         for j in range(obs_lat.shape[1]):
             lat = self.tokenize(obs_lat[:, j])
             # Both projections run and are selected per element, so cond_sar is in every graph (DDP).
-            tok = torch.where((obs_mod[:, j] == MOD_S1)[:, None, None],
+            tok = torch.where((obs_mod[:, j] == MOD_SAR)[:, None, None],
                               self.cond_sar(lat[..., :self.sar_channels]),
                               self.cond_cloud(lat)) + emb[:, j][:, None]
             tok = torch.where(dead_all[:, j][:, None, None],
                               self.null_token.to(tok.dtype), tok)
             # The fp32 modality embedding promotes tok under bf16 autocast; match the target tokens.
-            (sar_toks if is_sar[j] else s2_toks).append(tok.to(img.dtype))
-        if s2_toks:
-            img = torch.cat([img] + s2_toks, dim=1)
+            (sar_toks if is_sar[j] else opt_toks).append(tok.to(img.dtype))
+        if opt_toks:
+            img = torch.cat([img] + opt_toks, dim=1)
             pe_img = torch.cat(
-                [pe_img, self.pe_embedder(self._ids_obs(b, len(s2_toks), gh, gw, dev))], dim=2)
+                [pe_img, self.pe_embedder(self._ids_obs(b, len(opt_toks), gh, gw, dev))], dim=2)
         if sar_toks:
             cond = torch.cat(sar_toks, dim=1)
             pe_cond = self.pe_embedder(self._ids_obs(b, len(sar_toks), gh, gw, dev))
@@ -172,7 +172,7 @@ class GeoCRDiT(nn.Module):
         """Initialise from a FLUX.2 [klein] 4B state dict.
 
         ``img_in`` (= ``cond_cloud``) RGB columns and ``final_layer.linear`` RGB rows come from Klein and
-        the ``z_ms`` columns/rows start at zero, so the model is function-preserving at initialisation
+        the ``z_non`` columns/rows start at zero, so the model is function-preserving at initialisation
         only. ``cond_sar`` takes Klein's ``img_in`` verbatim. Second-stream block weights and modulation
         are cloned from the first stream; Klein's ``txt_in`` is not used.
         """
@@ -211,8 +211,8 @@ class GeoCRDiT(nn.Module):
                   and not n.startswith(("obs_embed.", "null_token"))
                   and n not in ("img_in.weight", "cond_sar.weight", "final_layer.linear.weight")]
         fresh = ["obs_embed", "null_token",
-                 "img_in z_ms columns (zero; = cond_cloud)",
-                 "final_layer z_ms rows (zero)"]
+                 "img_in z_non columns (zero; = cond_cloud)",
+                 "final_layer z_non rows (zero)"]
         return {"loaded": len(loaded), "cloned_txt_stream": len(cloned),
                 "randomly_initialised": random,
                 "fresh_modules": fresh}

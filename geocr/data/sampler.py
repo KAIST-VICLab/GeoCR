@@ -19,8 +19,6 @@ class SampleSpec:
     frame_is: tuple[int, ...]      # S2 condition frames; empty for SAR-only samples
     s1_is: tuple[int, ...]         # S1 scenes; may be empty
     uncond: bool                   # all conditions -> null token
-    #: Stable per-sample id; evaluation noise is keyed on it, not on batch position.
-    sid: str = ""
 
 
 @dataclass
@@ -41,7 +39,7 @@ class ObservationBatchSampler:
         #: Sampler draws per optimizer step (grad_accum * world); the K ramp counts
         #: optimizer steps.
         self.draws_per_opt_step = max(1, int(draws_per_opt_step))
-        # Keep only rois that can serve at least one (target, K_max frames) sample.
+        # Drop rois with no eligible target or too few scenes; the date window is checked per draw.
         kmax = max(cfg.k_choices)
         self.rois: list[str] = []
         self._eligible: dict[str, np.ndarray] = {}

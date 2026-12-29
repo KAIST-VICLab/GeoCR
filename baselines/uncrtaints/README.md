@@ -44,7 +44,7 @@ GPU=0 bash infer.sh sen12ms-cr              # uses the checkpoint written by tra
 CKPT=weights/baselines/sen12ms-cr/uncrtaints/model.pth.tar GPU=0 bash infer.sh sen12ms-cr   # released weights
 ```
 
-`configs/<dataset>.sh` holds the training settings and `configs/<dataset>.json` the model
+`configs/<corpus>.sh` holds the training settings and `configs/<corpus>.json` the model
 configuration that `infer.sh` passes to `dump_geocr.py --load_config`. Outputs go to `$OUT` (default
 `./out/uncrtaints`): runs in `runs/<corpus>_seed<seed>/`, predictions in
 `dumps/<corpus>/test/<method>/<run_id>/`. Score the predictions as described in

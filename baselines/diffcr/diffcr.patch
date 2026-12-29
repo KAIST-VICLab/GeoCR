@@ -356,7 +356,7 @@ index 0000000..e860385
 +    ap.add_argument("--baseline", choices=("copy",), default=None,
 +                    help="write the cloudy input as the prediction (no model)")
 +    ap.add_argument("--split", default="test")
-+    ap.add_argument("--run-id", required=True, help="YYYYMMDD_<sha>_seed<N>")
++    ap.add_argument("--run-id", required=True, help="run directory name, e.g. 20260101_seed0")
 +    ap.add_argument("--method", default=None, help="dump dir name; default from config")
 +    ap.add_argument("--batch-size", type=int, default=16)
 +    ap.add_argument("--noise", choices=("keyed", "global"), default="keyed")
@@ -483,7 +483,7 @@ index 0000000..e860385
 +        man.update({k: v for k, v in ts.items() if k not in ("corpus", "bands")})
 +    elif not a.limit:
 +        man["training"] = ("none (copy baseline)" if a.baseline else
-+                          "none (released checkpoint / inference-only row)")
++                          "not recorded (no train_summary.json)")
 +    (run / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")
 +    print(f"\nwrote {len(expect)} preds + manifest.json in "
 +          f"{man['dump_seconds']}s -> {run}")

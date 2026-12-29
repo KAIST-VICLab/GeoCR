@@ -12,8 +12,6 @@ ckpt_selection: final
 ckpt_every: 1250
 epoch: 39
 lr: 0.0004
-lr_grid: [0.0004]
-seeds: [0]
 manualSeed: 0
 width_10: 384
 height_10: 384

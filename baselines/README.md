@@ -53,9 +53,10 @@ Beyond the GeoCR requirements:
 ## Data
 
 Install the datasets and the frozen split lists under `$CR_DATASETS` as described in
-[`DATA.md`](../DATA.md). The methods read 8-bit RGB PNG copies of the benchmarks from
-`$CR_EXPORTS`, written once by the exporters in `geocr.data.exporters`, which use the same
-readers and resampling as GeoCR:
+[`DATA.md`](../DATA.md). pix2pix, pix2pixHD, BBDM and HI-Diff, and UnCRtainTS on
+T-CLOUD and CUHK-CR1/CR2, read 8-bit PNG copies from `$CR_EXPORTS`, written once by the exporters in
+`geocr.data.exporters`, which use the same readers and resampling as GeoCR; the other methods read
+`$CR_DATASETS` directly:
 
 ```bash
 export CR_DATASETS=/path/to/datasets CR_EXPORTS=/path/to/exports
@@ -89,7 +90,7 @@ arguments, outputs and settings of each script.
 
 ### Score
 
-`infer.sh` writes `preds/<id>.npy` (one float32 CHW array per test image, unclipped) and a
+`infer.sh` writes `preds/<id>.npy` (one CHW array per test image, not quantized) and a
 `manifest.json` to its output directory, which `geocr.eval` scores against the test split:
 
 ```bash
@@ -98,8 +99,9 @@ PYTHONPATH=GeoCR python -m geocr.eval --dataset t-cloud --pred out/pix2pix/pred/
 ```
 
 DINO similarity needs the DINOv3 ViT-L/16 SAT-493M weights, which Meta distributes under the
-DINOv3 License: add `dino` to `--metrics` and pass `--dino-weights <dinov3_vitl16_pretrain_sat493m.pth>`.
-For the 8-bit and RGB-only datasets the reference images are read from `$CR_EXPORTS`.
+DINOv3 License: add `dino` to `--metrics` and pass
+`--dino-weights /path/to/dinov3_vitl16_pretrain_sat493m-eadcf0ff.pth --dino-repo /path/to/dinov3`.
+For the RGB-only datasets the reference images are read from `$CR_EXPORTS`.
 
 ## Layout
 
@@ -110,7 +112,7 @@ baselines/
 └── <method>/
     ├── README.md
     ├── <method>.patch
-    ├── configs/     one file per dataset (two per dataset for HI-Diff)
+    ├── configs/     one file per dataset (two for HI-Diff and UnCRtainTS)
     ├── train.sh
     └── infer.sh
 ```

@@ -35,7 +35,7 @@ $CR_DATASETS/
                            nir/{CUHK-CR1,CUHK-CR2}/
 $CR_EXPORTS/
 ├── sen12mscr_rgb/, whus2crv_rgb/, sen2mtc_new_rgb/   RGB-only datasets: <split>/{cloudy,clear}/*.png
-└── tcloud/, cuhk_cr1/, cuhk_cr2/                     8-bit copies read by the comparison methods
+└── tcloud/, cuhk_cr1/, cuhk_cr2/                     8-bit copies read by some comparison methods
 ```
 
 Set both roots before running the commands below:
@@ -206,8 +206,8 @@ python -m geocr.data.exporters.export_rgbvariant --out "$CR_EXPORTS"
 
 ### 8-bit copies for the comparison methods
 
-The comparison methods read T-CLOUD and CUHK-CR1/CR2 as flat folders of 8-bit PNG pairs (see
-[`baselines/README.md`](baselines/README.md)); `--aliases` adds the folder names some of them expect.
+pix2pix, pix2pixHD, BBDM, HI-Diff and UnCRtainTS read T-CLOUD and CUHK-CR1/CR2 as flat folders of 8-bit PNG
+pairs (see [`baselines/README.md`](baselines/README.md)); `--aliases` adds the folder names some of them expect.
 
 ```bash
 python -m geocr.data.exporters.export_display8 --out "$CR_EXPORTS" --aliases

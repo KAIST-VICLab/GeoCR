@@ -1,5 +1,5 @@
 # CR_DATASETS=<data> CR_EXPORTS=<exports> python -m geocr.train configs/lora/sen12ms-cr-rgb.yaml
-name: finetune_sen12mscr_rgb_lora
+name: lora/sen12ms-cr-rgb
 data:
   source: sen12mscr_rgb
   root: ${oc.env:CR_DATASETS,CR_datasets}/SEN12MS-CR
@@ -10,14 +10,14 @@ data:
   s1_drop: 1.0
 model:
   ae_path: weights/vae/ae.safetensors
-  ms_enabled: false
+  nonrgb_enabled: false
   lora_rank: 16
   lora_alpha: 16.0
 flow:
   time_scheme: logit_normal
   shift: 1.36
 loss:
-  ms_weight: 0.0
+  nonrgb_weight: 0.0
 train:
   seed: 2026
   output_dir: runs/lora/sen12ms-cr-rgb

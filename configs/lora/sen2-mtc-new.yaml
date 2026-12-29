@@ -1,5 +1,5 @@
 # CR_DATASETS=<data> python -m geocr.train configs/lora/sen2-mtc-new.yaml
-name: finetune_sen2mtc_new_lora
+name: lora/sen2-mtc-new
 data:
   source: sen2mtc_new
   root: ${oc.env:CR_DATASETS,CR_datasets}/Sen2_MTC_New
@@ -11,15 +11,15 @@ data:
 model:
   ae_path: weights/vae/ae.safetensors
   stems_path: weights/stems/stems.safetensors
-  ms_enabled: true
-  ms_stems: ["10", "10b", "1"]
+  nonrgb_enabled: true
+  nonrgb_stems: ["10", "10b", "1"]
   lora_rank: 16
   lora_alpha: 16.0
 flow:
   time_scheme: logit_normal
   shift: 1.36
 loss:
-  ms_weight: 1.0
+  nonrgb_weight: 1.0
 train:
   seed: 2026
   output_dir: runs/lora/sen2-mtc-new

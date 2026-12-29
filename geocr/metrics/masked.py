@@ -13,7 +13,7 @@ import torch
 import torch.nn.functional as tF
 from torch import Tensor
 
-from geocr.normalize import MS_IDX, RGB_IDX
+from geocr.normalize import NONRGB_IDX, RGB_IDX
 
 
 def _masked_mean(x: Tensor, mask: Tensor) -> Tensor:
@@ -96,8 +96,8 @@ def masked_lpips_rgb(pred_rgb_disp: Tensor, gt_rgb_disp: Tensor) -> float:
         return float(net(pred_rgb_disp.clamp(-1, 1), gt_rgb_disp.clamp(-1, 1)).mean())
 
 
-def strip_ms_scope(metrics: dict[str, float]) -> dict[str, float]:
-    """Drop every ``*_all`` / ``*_nonrgb`` key: when the z_ms half is not predicted those
+def strip_nonrgb_scope(metrics: dict[str, float]) -> dict[str, float]:
+    """Drop every ``*_all`` / ``*_nonrgb`` key: when the z_non half is not predicted those
     numbers would score a constant plane, not the model."""
     return {k: v for k, v in metrics.items()
             if not k.endswith(("_all", "_nonrgb"))}
@@ -108,7 +108,7 @@ def masked_metrics(pred_refl: Tensor, gt_refl: Tensor, mask: Tensor) -> dict[str
     if pred_refl.shape[1] != 13:
         raise ValueError(f"expected 13 bands, got {pred_refl.shape[1]}")
     out: dict[str, float] = {}
-    groups = {"all": list(range(13)), "rgb": list(RGB_IDX), "nonrgb": list(MS_IDX)}
+    groups = {"all": list(range(13)), "rgb": list(RGB_IDX), "nonrgb": list(NONRGB_IDX)}
     for name, idx in groups.items():
         p, g = pred_refl[:, idx].clamp(0, 1), gt_refl[:, idx].clamp(0, 1)
         m = mask.expand(-1, len(idx), -1, -1)

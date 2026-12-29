@@ -277,7 +277,7 @@ index 0000000..1a32327
 +    have = {p.stem for p in (out_dir / "preds").glob("*.npy")}
 +    if have != set(stems):
 +        raise SystemExit(f"key set != split list ({len(have)} vs {len(stems)}) -- "
-+                         "the rescorer would refuse this dump; refusing to "
++                         "geocr.eval would refuse this dump; refusing to "
 +                         "write the manifest for it")
 +
 +    split_list = (Path(args.ids_file) if args.ids_file
